@@ -20,18 +20,43 @@
     <application
         android:allowBackup="true"
         android:icon="@drawable/logo"
-        android:label="صندوق الدواء"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true" />
+
+        <!--
+            أيقونتين للتشغيل بنفس الأيقونة واسمين مختلفين. واحدة بس مفعّلة في كل وقت،
+            والتطبيق بيبدّل بينهم لما المستخدم يغيّر اللغة من الإعدادات (شوف LangStore).
+        -->
+        <activity-alias
+            android:name=".LauncherAr"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/logo"
+            android:label="@string/app_name_ar"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherEn"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/logo"
+            android:label="@string/app_name_en"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".BoxService"
