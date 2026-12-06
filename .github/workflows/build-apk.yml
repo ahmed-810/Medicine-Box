@@ -1,8 +1,7 @@
 name: Build APK
 
+# بيشتغل بس لما أنت تدوس عليه من تاب Actions (Run workflow)، مش مع كل push
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
