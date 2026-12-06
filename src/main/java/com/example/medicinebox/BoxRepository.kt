@@ -46,19 +46,19 @@ object Notifier {
 
         val dose = NotificationChannel(
             CHANNEL_DOSE,
-            "مواعيد الدواء",
+            ctx.tr(R.string.ch_dose_name),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "تنبيه عند حلول موعد كل جرعة"
+            description = ctx.tr(R.string.ch_dose_desc)
             enableVibration(true)
         }
 
         val connection = NotificationChannel(
             CHANNEL_CONNECTION,
-            "الاتصال بالصندوق",
+            ctx.tr(R.string.ch_conn_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "يوضح أن التطبيق متصل بالصندوق"
+            description = ctx.tr(R.string.ch_conn_desc)
         }
 
         nm.createNotificationChannel(dose)
@@ -90,11 +90,11 @@ object Notifier {
         if (!canNotify(ctx)) return
 
         // كل جرعة لها صندوقها: الجرعة n تفتح الصندوق n
-        val text = "الجرعة $doseNumber • الصندوق $doseNumber • الساعة $time"
+        val text = ctx.tr(R.string.notif_dose_text, doseNumber.toString(), time)
 
         val notification = NotificationCompat.Builder(ctx, CHANNEL_DOSE)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("حان موعد الدواء 💊")
+            .setContentTitle(ctx.tr(R.string.notif_dose_title))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -116,11 +116,11 @@ object Notifier {
     fun notifyDisconnected(ctx: Context) {
         if (!canNotify(ctx)) return
 
-        val text = "قرّب الموبايل من الصندوق وافتح التطبيق عشان توصلك الإشعارات"
+        val text = ctx.tr(R.string.notif_disc_text)
 
         val notification = NotificationCompat.Builder(ctx, CHANNEL_DOSE)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("انقطع الاتصال بالصندوق")
+            .setContentTitle(ctx.tr(R.string.notif_disc_title))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
@@ -137,8 +137,8 @@ object Notifier {
     fun serviceNotification(ctx: Context): Notification =
         NotificationCompat.Builder(ctx, CHANNEL_CONNECTION)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle("متصل بصندوق الدواء")
-            .setContentText("هتوصلك إشعارات مواعيد الجرعات")
+            .setContentTitle(ctx.tr(R.string.notif_service_title))
+            .setContentText(ctx.tr(R.string.notif_service_text))
             .setOngoing(true)
             .setContentIntent(openAppIntent(ctx))
             .build()
@@ -221,7 +221,7 @@ object BoxRepository {
                         connected = false,
                         connecting = false,
                         loading = false,
-                        message = "انقطع الاتصال بالصندوق"
+                        message = app.tr(R.string.msg_disconnected)
                     )
                 }
 
@@ -252,12 +252,12 @@ object BoxRepository {
         val bt = adapter()
 
         if (bt == null) {
-            _state.update { it.copy(message = "الجهاز لا يدعم البلوتوث") }
+            _state.update { it.copy(message = app.tr(R.string.msg_no_bluetooth)) }
             return
         }
 
         if (!bt.isEnabled) {
-            _state.update { it.copy(message = "شغّل البلوتوث أولًا") }
+            _state.update { it.copy(message = app.tr(R.string.msg_bluetooth_off)) }
         }
 
         val list = runCatching {
@@ -294,7 +294,7 @@ object BoxRepository {
                     _state.update { s ->
                         s.copy(
                             connecting = false,
-                            message = "تعذر الاتصال. تأكد إن الصندوق شغال ومقترن مع الموبايل"
+                            message = app.tr(R.string.msg_connect_failed)
                         )
                     }
                 }
@@ -400,9 +400,9 @@ object BoxRepository {
                 val n = p[2]
 
                 val msg = when (p[1]) {
-                    "DUE" -> "حان موعد الجرعة $n"
-                    "TAKEN" -> "تم تأكيد الجرعة $n ✅"
-                    "MISSED" -> "الجرعة $n فاتت"
+                    "DUE" -> app.tr(R.string.ev_due, n)
+                    "TAKEN" -> app.tr(R.string.ev_taken, n)
+                    "MISSED" -> app.tr(R.string.ev_missed, n)
                     else -> null
                 }
 
@@ -440,15 +440,15 @@ object BoxRepository {
             "OK" -> {
                 when (p.getOrNull(1)) {
                     "SETTIME", "SETCOUNT" ->
-                        _state.update { it.copy(message = "تم الحفظ ✅") }
+                        _state.update { it.copy(message = app.tr(R.string.msg_saved)) }
 
                     "SETRTC" ->
-                        _state.update { it.copy(message = "تم ضبط ساعة الصندوق ✅") }
+                        _state.update { it.copy(message = app.tr(R.string.msg_rtc_set)) }
                 }
             }
 
             "ERR" -> {
-                _state.update { it.copy(message = "خطأ من الصندوق: ${p.getOrNull(1) ?: ""}") }
+                _state.update { it.copy(message = app.tr(R.string.msg_box_error, p.getOrNull(1) ?: "")) }
             }
         }
     }

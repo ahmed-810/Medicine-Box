@@ -3,6 +3,7 @@ package com.example.medicinebox
 import android.Manifest
 import android.app.Activity
 import android.app.TimePickerDialog
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -55,7 +56,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -71,12 +71,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -86,6 +85,13 @@ import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
 class MainActivity : ComponentActivity() {
+
+    // اللغة اللي المستخدم اختارها (عربي أو English) بتتطبق على الشاشة كلها،
+    // واتجاه الشاشة (يمين/شمال) بيتغير معاها لوحده
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LangStore.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -94,24 +100,21 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             KhafagyTheme {
-                // واجهة عربية من اليمين لليسار
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    val k = LocalKhafagy.current
+                val k = LocalKhafagy.current
 
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = k.bg,
-                        contentColor = k.text
-                    ) {
-                        App()
-                    }
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = k.bg,
+                    contentColor = k.text
+                ) {
+                    App()
                 }
             }
         }
     }
 }
 
-fun missingPermissions(context: android.content.Context): List<String> {
+fun missingPermissions(context: Context): List<String> {
     val needed = mutableListOf<String>()
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -127,9 +130,19 @@ fun missingPermissions(context: android.content.Context): List<String> {
     }
 }
 
-fun formatTime(hour: Int, minute: Int): String = "%02d:%02d".format(hour, minute)
+// أرقام إنجليزي دايمًا (08:00) في اللغتين
+fun formatTime(hour: Int, minute: Int): String =
+    String.format(java.util.Locale.US, "%02d:%02d", hour, minute)
 
-private val PageTitles = listOf("الرئيسية", "المواعيد", "السجل", "الإعدادات")
+private const val PageCount = 4
+
+@Composable
+private fun pageTitles(): List<String> = listOf(
+    stringResource(R.string.tab_home),
+    stringResource(R.string.tab_schedule),
+    stringResource(R.string.tab_history),
+    stringResource(R.string.tab_settings)
+)
 
 @Composable
 fun App(vm: MainViewModel = viewModel()) {
@@ -138,7 +151,7 @@ fun App(vm: MainViewModel = viewModel()) {
     val k = LocalKhafagy.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { PageTitles.size })
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { PageCount })
 
     var hasPermission by remember {
         mutableStateOf(
@@ -194,16 +207,18 @@ fun App(vm: MainViewModel = viewModel()) {
     val bottomPad = 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val pendingCount = state.pending.take(state.doseCount).count { it }
 
+    val titles = pageTitles()
+
     val navItems = listOf(
-        NavItem(PageTitles[0], R.drawable.ic_home, badge = pendingCount),
-        NavItem(PageTitles[1], R.drawable.ic_clock),
-        NavItem(PageTitles[2], R.drawable.ic_history),
-        NavItem(PageTitles[3], R.drawable.ic_settings)
+        NavItem(titles[0], R.drawable.ic_home, badge = pendingCount),
+        NavItem(titles[1], R.drawable.ic_clock),
+        NavItem(titles[2], R.drawable.ic_history),
+        NavItem(titles[3], R.drawable.ic_settings)
     )
 
     Box(Modifier.fillMaxSize().background(k.bg)) {
         Column(Modifier.fillMaxSize()) {
-            AppHeader(page = pagerState.currentPage)
+            AppHeader(page = pagerState.currentPage, titles = titles)
 
             HorizontalPager(
                 state = pagerState,
@@ -271,7 +286,7 @@ fun App(vm: MainViewModel = viewModel()) {
 // ======================= الهيدر =======================
 
 @Composable
-fun AppHeader(page: Int) {
+fun AppHeader(page: Int, titles: List<String>) {
     val k = LocalKhafagy.current
     val context = LocalContext.current
 
@@ -289,7 +304,7 @@ fun AppHeader(page: Int) {
                 Wordmark()
             } else {
                 Text(
-                    text = PageTitles[page],
+                    text = titles[page],
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = k.text
@@ -304,7 +319,9 @@ fun AppHeader(page: Int) {
         ) {
             Icon(
                 painter = painterResource(if (k.isDark) R.drawable.ic_sun else R.drawable.ic_moon),
-                contentDescription = if (k.isDark) "الوضع النهاري" else "الوضع الليلي",
+                contentDescription = stringResource(
+                    if (k.isDark) R.string.cd_mode_light else R.string.cd_mode_dark
+                ),
                 tint = k.ink2,
                 modifier = Modifier.size(20.dp)
             )
@@ -444,7 +461,11 @@ fun HomeScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (state.connected) "متصل: ${state.deviceName ?: ""}" else "غير متصل",
+                        text = if (state.connected) {
+                            stringResource(R.string.status_connected, state.deviceName ?: "")
+                        } else {
+                            stringResource(R.string.status_disconnected)
+                        },
                         color = k.muted,
                         fontSize = 13.sp
                     )
@@ -452,7 +473,7 @@ fun HomeScreen(
 
                 if (state.connected) {
                     TextButton(onClick = { vm.disconnect() }) {
-                        Text("قطع الاتصال", color = k.accent, fontSize = 13.sp)
+                        Text(stringResource(R.string.action_disconnect), color = k.accent, fontSize = 13.sp)
                     }
                 }
             }
@@ -465,7 +486,7 @@ fun HomeScreen(
         } else {
             item {
                 Text(
-                    "الجرعات اليوم",
+                    stringResource(R.string.doses_today),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = k.text
@@ -503,7 +524,7 @@ fun ConnectCard(
             }
 
             Text(
-                "الاتصال بالصندوق",
+                stringResource(R.string.connect_title),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = k.text
@@ -511,9 +532,9 @@ fun ConnectCard(
 
             when {
                 !hasPermission -> {
-                    Text("محتاج إذن البلوتوث عشان نقدر نتصل بالصندوق.", color = k.muted)
+                    Text(stringResource(R.string.connect_need_permission), color = k.muted)
                     PrimaryButton(
-                        text = "السماح بالبلوتوث",
+                        text = stringResource(R.string.action_allow_bluetooth),
                         onClick = onRequestPermission,
                         icon = R.drawable.ic_bluetooth,
                         modifier = Modifier.fillMaxWidth()
@@ -521,23 +542,23 @@ fun ConnectCard(
                 }
 
                 state.connecting -> {
-                    Text("جاري الاتصال...", color = k.muted)
+                    Text(stringResource(R.string.connecting), color = k.muted)
                 }
 
                 state.devices.isEmpty() -> {
                     Text(
-                        "مفيش أجهزة مقترنة. اقرن HC-05 من إعدادات بلوتوث الموبايل (الباسورد غالبًا 1234 أو 0000) ثم اضغط تحديث.",
+                        stringResource(R.string.connect_no_devices),
                         color = k.muted
                     )
                     SecondaryButton(
-                        text = "تحديث",
+                        text = stringResource(R.string.action_refresh),
                         onClick = { vm.loadDevices() },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
 
                 else -> {
-                    Text("اختار الجهاز:", color = k.muted)
+                    Text(stringResource(R.string.choose_device), color = k.muted)
                     state.devices.forEach { device ->
                         PrimaryButton(
                             text = "${device.name}  (${device.address})",
@@ -547,7 +568,7 @@ fun ConnectCard(
                         )
                     }
                     TextButton(onClick = { vm.loadDevices() }) {
-                        Text("تحديث القائمة", color = k.accent)
+                        Text(stringResource(R.string.action_refresh_list), color = k.accent)
                     }
                 }
             }
@@ -575,13 +596,15 @@ fun DoseCard(index: Int, slot: DoseSlot, pending: Boolean, onConfirm: () -> Unit
 
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "الجرعة ${index + 1}",
+                        stringResource(R.string.dose_n, (index + 1).toString()),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = k.text
                     )
                     Text(
-                        if (pending) "حان الموعد، في انتظار التأكيد" else "لا توجد جرعة معلقة",
+                        stringResource(
+                            if (pending) R.string.dose_pending else R.string.dose_none_pending
+                        ),
                         fontSize = 13.sp,
                         color = k.muted
                     )
@@ -598,7 +621,7 @@ fun DoseCard(index: Int, slot: DoseSlot, pending: Boolean, onConfirm: () -> Unit
             if (pending) {
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
-                    text = "تأكيد أخذ الجرعة",
+                    text = stringResource(R.string.action_confirm_dose),
                     onClick = onConfirm,
                     icon = R.drawable.ic_check,
                     gold = true,
@@ -617,7 +640,7 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
     val k = LocalKhafagy.current
 
     if (!state.connected) {
-        NotConnected("اتصل بالصندوق أولًا من تاب الرئيسية")
+        NotConnected(stringResource(R.string.not_connected_hint))
         return
     }
 
@@ -633,7 +656,7 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        "ساعة الصندوق",
+                        stringResource(R.string.box_clock),
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = k.text
@@ -647,13 +670,13 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                     )
 
                     Text(
-                        "لو الساعة مش مظبوطة، اضغط الزر وهتتضبط على وقت موبايلك.",
+                        stringResource(R.string.box_clock_hint),
                         fontSize = 13.sp,
                         color = k.muted
                     )
 
                     PrimaryButton(
-                        text = "ضبط ساعة الصندوق على وقت الموبايل",
+                        text = stringResource(R.string.action_sync_clock),
                         onClick = { vm.syncClock() },
                         icon = R.drawable.ic_refresh,
                         modifier = Modifier.fillMaxWidth()
@@ -669,7 +692,7 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        "عدد الجرعات يوميًا",
+                        stringResource(R.string.doses_per_day),
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = k.text
@@ -714,7 +737,7 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                "الجرعة ${i + 1}",
+                                stringResource(R.string.dose_n, (i + 1).toString()),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = k.text
@@ -729,7 +752,7 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                     }
 
                     SecondaryButton(
-                        text = "تعديل الوقت",
+                        text = stringResource(R.string.action_edit_time),
                         onClick = {
                             TimePickerDialog(
                                 context,
@@ -753,7 +776,7 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
     val k = LocalKhafagy.current
 
     if (!state.connected) {
-        NotConnected("اتصل بالصندوق أولًا من تاب الرئيسية")
+        NotConnected(stringResource(R.string.not_connected_hint))
         return
     }
 
@@ -769,7 +792,7 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "آخر 7 أيام",
+                    stringResource(R.string.last_7_days),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = k.text
@@ -778,14 +801,14 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                 TextButton(onClick = { vm.refreshHistory() }) {
                     KIcon(R.drawable.ic_refresh, k.accent, 18.dp)
                     Spacer(Modifier.width(6.dp))
-                    Text("تحديث", color = k.accent)
+                    Text(stringResource(R.string.action_refresh), color = k.accent)
                 }
             }
         }
 
         if (state.history.isEmpty()) {
             item {
-                Text("لا يوجد سجل لسه", color = k.muted)
+                Text(stringResource(R.string.history_empty), color = k.muted)
             }
         } else {
             items(state.history) { h ->
@@ -804,13 +827,15 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
 
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "الجرعة ${h.dose}",
+                                stringResource(R.string.dose_n, h.dose.toString()),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = k.text
                             )
                             Text(
-                                if (h.taken) "تم" else "فائتة",
+                                stringResource(
+                                    if (h.taken) R.string.history_taken else R.string.history_missed
+                                ),
                                 fontSize = 13.sp,
                                 color = k.muted
                             )
@@ -831,6 +856,7 @@ fun SettingsScreen(bottomPad: Dp) {
     val k = LocalKhafagy.current
     val context = LocalContext.current
     val mode = ThemeStore.mode
+    val lang = remember { LangStore.current(context) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -840,13 +866,13 @@ fun SettingsScreen(bottomPad: Dp) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "المظهر",
+                    stringResource(R.string.appearance),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = k.text
                 )
                 Text(
-                    "اختار الوضع اللي يريّحك. «تلقائي» بيمشي مع إعداد جهازك.",
+                    stringResource(R.string.appearance_hint),
                     fontSize = 13.sp,
                     color = k.muted
                 )
@@ -860,24 +886,63 @@ fun SettingsScreen(bottomPad: Dp) {
             ) {
                 ThemeOption(
                     mode = ThemeMode.SYSTEM,
-                    label = "تلقائي",
+                    label = stringResource(R.string.theme_auto),
                     selected = mode == ThemeMode.SYSTEM,
                     modifier = Modifier.weight(1f)
                 ) { ThemeStore.set(context, ThemeMode.SYSTEM) }
 
                 ThemeOption(
                     mode = ThemeMode.LIGHT,
-                    label = "نهاري",
+                    label = stringResource(R.string.theme_light),
                     selected = mode == ThemeMode.LIGHT,
                     modifier = Modifier.weight(1f)
                 ) { ThemeStore.set(context, ThemeMode.LIGHT) }
 
                 ThemeOption(
                     mode = ThemeMode.DARK,
-                    label = "ليلي",
+                    label = stringResource(R.string.theme_dark),
                     selected = mode == ThemeMode.DARK,
                     modifier = Modifier.weight(1f)
                 ) { ThemeStore.set(context, ThemeMode.DARK) }
+            }
+        }
+
+        item {
+            Column(
+                Modifier.padding(top = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    stringResource(R.string.language),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = k.text
+                )
+                Text(
+                    stringResource(R.string.language_hint),
+                    fontSize = 13.sp,
+                    color = k.muted
+                )
+            }
+        }
+
+        item {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // أسماء اللغات بتتكتب بلغتها هي، في أي لغة تانية
+                LangOption(
+                    label = "العربية",
+                    selected = lang == AppLang.AR,
+                    modifier = Modifier.weight(1f)
+                ) { (context as? Activity)?.let { LangStore.set(it, AppLang.AR) } }
+
+                LangOption(
+                    label = "English",
+                    selected = lang == AppLang.EN,
+                    modifier = Modifier.weight(1f)
+                ) { (context as? Activity)?.let { LangStore.set(it, AppLang.EN) } }
             }
         }
 
@@ -888,8 +953,37 @@ fun SettingsScreen(bottomPad: Dp) {
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Wordmark(width = 130.dp)
-                Text("صندوق الدواء الذكي", fontSize = 13.sp, color = k.muted)
+                Text(stringResource(R.string.app_tagline), fontSize = 13.sp, color = k.muted)
             }
+        }
+    }
+}
+
+@Composable
+private fun LangOption(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val k = LocalKhafagy.current
+    val shape = RoundedCornerShape(20.dp)
+
+    Row(
+        modifier = modifier
+            .height(56.dp)
+            .clip(shape)
+            .background(k.surface)
+            .border(2.dp, if (selected) k.accent else Color.Transparent, shape)
+            .clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = k.text)
+
+        if (selected) {
+            Spacer(Modifier.width(6.dp))
+            KIcon(R.drawable.ic_check, k.accent, 16.dp)
         }
     }
 }
