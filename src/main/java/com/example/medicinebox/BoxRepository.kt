@@ -20,11 +20,13 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // ======================= الإشعارات =======================
@@ -183,6 +185,25 @@ object BoxRepository {
 
     private val historyBuffer = mutableListOf<HistoryItem>()
 
+    // ---------------- حالة التحميل (شاشة اللوجو) ----------------
+
+    private var loadingJob: Job? = null
+
+    /** يشغّل شاشة اللوجو، ويقفلها لوحده بعد 6 ثواني لو الصندوق ما ردّش. */
+    private fun beginLoading() {
+        _state.update { it.copy(loading = true) }
+        loadingJob?.cancel()
+        loadingJob = scope.launch {
+            delay(6000)
+            _state.update { it.copy(loading = false) }
+        }
+    }
+
+    private fun endLoading() {
+        loadingJob?.cancel()
+        _state.update { it.copy(loading = false) }
+    }
+
     fun init(context: Context) {
         if (initialized) return
         initialized = true
@@ -199,6 +220,7 @@ object BoxRepository {
                     it.copy(
                         connected = false,
                         connecting = false,
+                        loading = false,
                         message = "انقطع الاتصال بالصندوق"
                     )
                 }
@@ -264,6 +286,7 @@ object BoxRepository {
                         s.copy(connected = true, connecting = false, deviceName = device.name)
                     }
 
+                    beginLoading()
                     c.send("STATUS?")
                     c.send("HISTORY?")
                 }
@@ -281,7 +304,8 @@ object BoxRepository {
     fun disconnect() {
         client?.close()
         stopKeepAliveService()
-        _state.update { it.copy(connected = false, connecting = false) }
+        loadingJob?.cancel()
+        _state.update { it.copy(connected = false, connecting = false, loading = false) }
     }
 
     // ---------------- الأوامر ----------------
@@ -294,7 +318,11 @@ object BoxRepository {
     fun setTime(doseNumber: Int, hour: Int, minute: Int) =
         client?.send("SETTIME,$doseNumber,$hour,$minute")
 
-    fun refreshHistory() = client?.send("HISTORY?")
+    fun refreshHistory() {
+        if (!_state.value.connected) return
+        beginLoading()
+        client?.send("HISTORY?")
+    }
 
     /** يضبط ساعة الصندوق (RTC) على وقت الموبايل الحالي */
     fun syncBoxClock() {
@@ -406,6 +434,7 @@ object BoxRepository {
             "HISTORY_END" -> {
                 val sorted = historyBuffer.sortedByDescending { it.date + it.time }
                 _state.update { it.copy(history = sorted) }
+                endLoading()
             }
 
             "OK" -> {

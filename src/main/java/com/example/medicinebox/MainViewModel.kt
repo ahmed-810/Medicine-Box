@@ -18,6 +18,8 @@ data class PairedDevice(val name: String, val address: String)
 data class UiState(
     val connected: Boolean = false,
     val connecting: Boolean = false,
+    // true وقت تحميل بيانات من الصندوق (أول فتح أو تحديث السجل)، وبيظهر شاشة اللوجو
+    val loading: Boolean = false,
     val deviceName: String? = null,
     val devices: List<PairedDevice> = emptyList(),
     val doseCount: Int = 4,

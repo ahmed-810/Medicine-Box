@@ -1,6 +1,7 @@
 package com.example.medicinebox
 
 import android.Manifest
+import android.app.Activity
 import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.os.Build
@@ -8,96 +9,99 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-
-// ألوان اللوجو
-val Navy = Color(0xFF033562)
-val NavyDark = Color(0xFF01305A)
-val Gold = Color(0xFFC9A24B)
-val GoldLight = Color(0xFFFBF1D8)
-val Paper = Color(0xFFFAF8F3)
-
-private val BrandColors = lightColorScheme(
-    primary = Navy,
-    onPrimary = Color.White,
-    secondary = Gold,
-    onSecondary = NavyDark,
-    background = Paper,
-    onBackground = NavyDark,
-    surface = Color.White,
-    onSurface = NavyDark,
-    surfaceVariant = Color(0xFFEAF0F8),
-    onSurfaceVariant = NavyDark,
-    primaryContainer = GoldLight,
-    onPrimaryContainer = NavyDark,
-    errorContainer = GoldLight,
-    onErrorContainer = NavyDark
-)
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        enableEdgeToEdge()
+        ThemeStore.load(this)
+
         setContent {
-            MaterialTheme(colorScheme = BrandColors) {
+            KhafagyTheme {
                 // واجهة عربية من اليمين لليسار
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    val k = LocalKhafagy.current
+
                     Surface(
                         modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background
+                        color = k.bg,
+                        contentColor = k.text
                     ) {
                         App()
                     }
@@ -125,13 +129,16 @@ fun missingPermissions(context: android.content.Context): List<String> {
 
 fun formatTime(hour: Int, minute: Int): String = "%02d:%02d".format(hour, minute)
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val PageTitles = listOf("الرئيسية", "المواعيد", "السجل", "الإعدادات")
+
 @Composable
 fun App(vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
+    val k = LocalKhafagy.current
     val snackbar = remember { SnackbarHostState() }
-    var tab by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { PageTitles.size })
 
     var hasPermission by remember {
         mutableStateOf(
@@ -172,54 +179,238 @@ fun App(vm: MainViewModel = viewModel()) {
         }
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("صندوق الدواء")
-                        Text(
-                            if (state.connected) "● متصل: ${state.deviceName}" else "○ غير متصل",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Gold
-                        )
+    // لون أيقونات شريط الحالة حسب الوضع اللي المستخدم اختاره
+    val view = LocalView.current
+    val dark = k.isDark
+    SideEffect {
+        val window = (view.context as? Activity)?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
+        }
+    }
+
+    val bottomPad = 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val pendingCount = state.pending.take(state.doseCount).count { it }
+
+    val navItems = listOf(
+        NavItem(PageTitles[0], R.drawable.ic_home, badge = pendingCount),
+        NavItem(PageTitles[1], R.drawable.ic_clock),
+        NavItem(PageTitles[2], R.drawable.ic_history),
+        NavItem(PageTitles[3], R.drawable.ic_settings)
+    )
+
+    Box(Modifier.fillMaxSize().background(k.bg)) {
+        Column(Modifier.fillMaxSize()) {
+            AppHeader(page = pagerState.currentPage)
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f),
+                pageSpacing = 12.dp
+            ) { page ->
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            // الصفحة اللي بتطلع بتخفت وتصغر شوية، والداخلة بتكبر
+                            val offset = ((pagerState.currentPage - page) +
+                                pagerState.currentPageOffsetFraction).absoluteValue
+                            val f = offset.coerceIn(0f, 1f)
+                            alpha = 1f - 0.5f * f
+                            val sc = 1f - 0.04f * f
+                            scaleX = sc
+                            scaleY = sc
+                        }
+                ) {
+                    when (page) {
+                        0 -> HomeScreen(state, hasPermission, { requestPermission() }, vm, bottomPad)
+                        1 -> ScheduleScreen(state, vm, bottomPad)
+                        2 -> HistoryScreen(state, vm, bottomPad)
+                        else -> SettingsScreen(bottomPad)
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Navy,
-                    titleContentColor = Color.White
-                )
-            )
-        },
-        bottomBar = {
-            NavigationBar(containerColor = Color.White) {
-                listOf("الرئيسية" to "🏠", "المواعيد" to "⏰", "السجل" to "📋")
-                    .forEachIndexed { i, (label, emoji) ->
-                        NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            icon = { Text(emoji) },
-                            label = { Text(label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedTextColor = Navy,
-                                unselectedTextColor = Navy.copy(alpha = 0.6f),
-                                indicatorColor = GoldLight
-                            )
-                        )
-                    }
+                }
             }
         }
-    ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
-                0 -> HomeScreen(state, hasPermission, { requestPermission() }, vm)
-                1 -> ScheduleScreen(state, vm)
-                else -> HistoryScreen(state, vm)
+
+        // تدرّج خفيف تحت الشريط عشان المحتوى ما يتقطعش فجأة
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(120.dp)
+                .background(
+                    Brush.verticalGradient(listOf(k.bg.copy(alpha = 0f), k.bg))
+                )
+        )
+
+        FloatingNavBar(
+            items = navItems,
+            position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+            onSelect = { i -> scope.launch { pagerState.animateScrollToPage(i) } },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 88.dp)
+        )
+
+        // شاشة اللوجو: بتظهر وقت الاتصال وتحميل بيانات الصندوق
+        LoaderHost(loading = state.connecting || state.loading)
+    }
+}
+
+// ======================= الهيدر =======================
+
+@Composable
+fun AppHeader(page: Int) {
+    val k = LocalKhafagy.current
+    val context = LocalContext.current
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp)
+            .height(60.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Crossfade(targetState = page == 0, label = "headerTitle") { home ->
+            if (home) {
+                Wordmark()
+            } else {
+                Text(
+                    text = PageTitles[page],
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = k.text
+                )
             }
+        }
+
+        IconButton(
+            onClick = {
+                ThemeStore.set(context, if (k.isDark) ThemeMode.LIGHT else ThemeMode.DARK)
+            }
+        ) {
+            Icon(
+                painter = painterResource(if (k.isDark) R.drawable.ic_sun else R.drawable.ic_moon),
+                contentDescription = if (k.isDark) "الوضع النهاري" else "الوضع الليلي",
+                tint = k.ink2,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }
+
+// ======================= عناصر مشتركة =======================
+
+@Composable
+private fun KCard(
+    modifier: Modifier = Modifier,
+    container: Color? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val k = LocalKhafagy.current
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = container ?: k.surface),
+        border = BorderStroke(1.dp, k.line),
+        content = content
+    )
+}
+
+@Composable
+private fun KIcon(res: Int, tint: Color, size: Dp = 20.dp) {
+    Icon(
+        painter = painterResource(res),
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(size)
+    )
+}
+
+@Composable
+private fun IconBadge(res: Int, background: Color, tint: Color) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(background),
+        contentAlignment = Alignment.Center
+    ) {
+        KIcon(res, tint, 22.dp)
+    }
+}
+
+@Composable
+private fun PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: Int? = null,
+    gold: Boolean = false
+) {
+    val k = LocalKhafagy.current
+
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (gold) k.gold else k.accent,
+            contentColor = if (gold) k.onGold else k.onAccent
+        )
+    ) {
+        if (icon != null) {
+            KIcon(icon, if (gold) k.onGold else k.onAccent, 18.dp)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun SecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val k = LocalKhafagy.current
+
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, k.accent),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = k.accent)
+    ) {
+        Text(text, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun NotConnected(text: String) {
+    val k = LocalKhafagy.current
+
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            LogoMark(size = 120.dp)
+            Spacer(Modifier.height(12.dp))
+            Text(text, color = k.muted, fontSize = 15.sp)
+        }
+    }
+}
+
+private fun pagePadding(bottom: Dp) = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottom)
 
 // ======================= الرئيسية =======================
 
@@ -228,21 +419,42 @@ fun HomeScreen(
     state: UiState,
     hasPermission: Boolean,
     onRequestPermission: () -> Unit,
-    vm: MainViewModel
+    vm: MainViewModel,
+    bottomPad: Dp
 ) {
+    val k = LocalKhafagy.current
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = pagePadding(bottomPad),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(R.drawable.logo),
-                    contentDescription = "Khafagy",
-                    modifier = Modifier.size(170.dp),
-                    contentScale = ContentScale.Fit
-                )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (state.connected) k.gold else k.muted)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (state.connected) "متصل: ${state.deviceName ?: ""}" else "غير متصل",
+                        color = k.muted,
+                        fontSize = 13.sp
+                    )
+                }
+
+                if (state.connected) {
+                    TextButton(onClick = { vm.disconnect() }) {
+                        Text("قطع الاتصال", color = k.accent, fontSize = 13.sp)
+                    }
+                }
             }
         }
 
@@ -252,14 +464,12 @@ fun HomeScreen(
             }
         } else {
             item {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("الجرعات اليوم", style = MaterialTheme.typography.titleLarge)
-                    OutlinedButton(onClick = { vm.disconnect() }) { Text("قطع الاتصال") }
-                }
+                Text(
+                    "الجرعات اليوم",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = k.text
+                )
             }
 
             items(state.doseCount) { i ->
@@ -281,39 +491,64 @@ fun ConnectCard(
     onRequestPermission: () -> Unit,
     vm: MainViewModel
 ) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("الاتصال بالصندوق", style = MaterialTheme.typography.titleMedium)
+    val k = LocalKhafagy.current
+
+    KCard {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                LogoMark(size = 120.dp)
+            }
+
+            Text(
+                "الاتصال بالصندوق",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = k.text
+            )
 
             when {
                 !hasPermission -> {
-                    Text("محتاج إذن البلوتوث عشان نقدر نتصل بالصندوق.")
-                    Button(onClick = onRequestPermission) { Text("السماح بالبلوتوث") }
+                    Text("محتاج إذن البلوتوث عشان نقدر نتصل بالصندوق.", color = k.muted)
+                    PrimaryButton(
+                        text = "السماح بالبلوتوث",
+                        onClick = onRequestPermission,
+                        icon = R.drawable.ic_bluetooth,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 state.connecting -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.padding(end = 12.dp))
-                        Text("جاري الاتصال...")
-                    }
+                    Text("جاري الاتصال...", color = k.muted)
                 }
 
                 state.devices.isEmpty() -> {
-                    Text("مفيش أجهزة مقترنة. اقرن HC-05 من إعدادات بلوتوث الموبايل (الباسورد غالبًا 1234 أو 0000) ثم اضغط تحديث.")
-                    OutlinedButton(onClick = { vm.loadDevices() }) { Text("تحديث") }
+                    Text(
+                        "مفيش أجهزة مقترنة. اقرن HC-05 من إعدادات بلوتوث الموبايل (الباسورد غالبًا 1234 أو 0000) ثم اضغط تحديث.",
+                        color = k.muted
+                    )
+                    SecondaryButton(
+                        text = "تحديث",
+                        onClick = { vm.loadDevices() },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 else -> {
-                    Text("اختار الجهاز:")
+                    Text("اختار الجهاز:", color = k.muted)
                     state.devices.forEach { device ->
-                        Button(
+                        PrimaryButton(
+                            text = "${device.name}  (${device.address})",
                             onClick = { vm.connect(device) },
+                            icon = R.drawable.ic_bluetooth,
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("${device.name}  (${device.address})")
-                        }
+                        )
                     }
-                    TextButton(onClick = { vm.loadDevices() }) { Text("تحديث القائمة") }
+                    TextButton(onClick = { vm.loadDevices() }) {
+                        Text("تحديث القائمة", color = k.accent)
+                    }
                 }
             }
         }
@@ -322,39 +557,53 @@ fun ConnectCard(
 
 @Composable
 fun DoseCard(index: Int, slot: DoseSlot, pending: Boolean, onConfirm: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (pending) GoldLight else Color.White
-        )
-    ) {
+    val k = LocalKhafagy.current
+
+    KCard(container = if (pending) k.pendingBg else k.surface) {
         Column(Modifier.padding(16.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("الجرعة ${index + 1}", style = MaterialTheme.typography.titleMedium)
+                IconBadge(
+                    res = R.drawable.ic_pill,
+                    background = if (pending) k.gold else k.accentSoft,
+                    tint = if (pending) k.onGold else k.accent
+                )
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "الجرعة ${index + 1}",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = k.text
+                    )
+                    Text(
+                        if (pending) "حان الموعد، في انتظار التأكيد" else "لا توجد جرعة معلقة",
+                        fontSize = 13.sp,
+                        color = k.muted
+                    )
+                }
+
                 Text(
                     formatTime(slot.hour, slot.minute),
-                    style = MaterialTheme.typography.headlineSmall
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = k.accent
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
-
             if (pending) {
-                Text("⏰ حان الموعد — في انتظار التأكيد")
-                Spacer(Modifier.height(8.dp))
-                Button(
+                Spacer(Modifier.height(12.dp))
+                PrimaryButton(
+                    text = "تأكيد أخذ الجرعة",
                     onClick = onConfirm,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = NavyDark)
-                ) {
-                    Text("تأكيد أخذ الجرعة")
-                }
-            } else {
-                Text("✔ لا توجد جرعة معلقة")
+                    icon = R.drawable.ic_check,
+                    gold = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -363,57 +612,87 @@ fun DoseCard(index: Int, slot: DoseSlot, pending: Boolean, onConfirm: () -> Unit
 // ======================= المواعيد =======================
 
 @Composable
-fun ScheduleScreen(state: UiState, vm: MainViewModel) {
+fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
     val context = LocalContext.current
+    val k = LocalKhafagy.current
 
     if (!state.connected) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("اتصل بالصندوق أولًا من تاب الرئيسية")
-        }
+        NotConnected("اتصل بالصندوق أولًا من تاب الرئيسية")
         return
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = pagePadding(bottomPad),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("ساعة الصندوق", style = MaterialTheme.typography.titleMedium)
+            KCard {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "ساعة الصندوق",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = k.text
+                    )
 
                     Text(
                         state.boxTime ?: "—",
-                        style = MaterialTheme.typography.headlineSmall
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = k.accent
                     )
 
                     Text(
                         "لو الساعة مش مظبوطة، اضغط الزر وهتتضبط على وقت موبايلك.",
-                        style = MaterialTheme.typography.bodySmall
+                        fontSize = 13.sp,
+                        color = k.muted
                     )
 
-                    Button(
+                    PrimaryButton(
+                        text = "ضبط ساعة الصندوق على وقت الموبايل",
                         onClick = { vm.syncClock() },
+                        icon = R.drawable.ic_refresh,
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("ضبط ساعة الصندوق على وقت الموبايل")
-                    }
+                    )
                 }
             }
         }
 
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("عدد الجرعات يوميًا", style = MaterialTheme.typography.titleMedium)
+            KCard {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "عدد الجرعات يوميًا",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = k.text
+                    )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         (1..4).forEach { n ->
-                            if (state.doseCount == n) {
-                                Button(onClick = { vm.setCount(n) }) { Text("$n") }
-                            } else {
-                                OutlinedButton(onClick = { vm.setCount(n) }) { Text("$n") }
+                            val selected = state.doseCount == n
+
+                            Box(
+                                Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (selected) k.accent else k.surface2)
+                                    .clickable { vm.setCount(n) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "$n",
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) k.onAccent else k.text
+                                )
                             }
                         }
                     }
@@ -424,31 +703,43 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel) {
         items(state.doseCount) { i ->
             val slot = state.slots[i]
 
-            Card(Modifier.fillMaxWidth()) {
+            KCard {
                 Row(
                     Modifier.fillMaxWidth().padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text("الجرعة ${i + 1}", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            formatTime(slot.hour, slot.minute),
-                            style = MaterialTheme.typography.headlineSmall
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(R.drawable.ic_pill, k.accentSoft, k.accent)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                "الجرعة ${i + 1}",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = k.text
+                            )
+                            Text(
+                                formatTime(slot.hour, slot.minute),
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = k.accent
+                            )
+                        }
                     }
 
-                    OutlinedButton(onClick = {
-                        TimePickerDialog(
-                            context,
-                            { _, hour, minute -> vm.setTime(i + 1, hour, minute) },
-                            slot.hour,
-                            slot.minute,
-                            true
-                        ).show()
-                    }) {
-                        Text("تعديل الوقت")
-                    }
+                    SecondaryButton(
+                        text = "تعديل الوقت",
+                        onClick = {
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute -> vm.setTime(i + 1, hour, minute) },
+                                slot.hour,
+                                slot.minute,
+                                true
+                            ).show()
+                        }
+                    )
                 }
             }
         }
@@ -458,44 +749,252 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel) {
 // ======================= السجل =======================
 
 @Composable
-fun HistoryScreen(state: UiState, vm: MainViewModel) {
+fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
+    val k = LocalKhafagy.current
+
     if (!state.connected) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("اتصل بالصندوق أولًا من تاب الرئيسية")
-        }
+        NotConnected("اتصل بالصندوق أولًا من تاب الرئيسية")
         return
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("آخر 7 أيام", style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = { vm.refreshHistory() }) { Text("تحديث") }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = pagePadding(bottomPad),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "آخر 7 أيام",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = k.text
+                )
+
+                TextButton(onClick = { vm.refreshHistory() }) {
+                    KIcon(R.drawable.ic_refresh, k.accent, 18.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text("تحديث", color = k.accent)
+                }
+            }
         }
 
-        Spacer(Modifier.height(8.dp))
-
         if (state.history.isEmpty()) {
-            Text("لا يوجد سجل لسه")
+            item {
+                Text("لا يوجد سجل لسه", color = k.muted)
+            }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.history) { h ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("الجرعة ${h.dose}")
-                            Text(if (h.taken) "✔ تم" else "✖ فائتة")
-                            Text("${h.date}  ${h.time}")
+            items(state.history) { h ->
+                KCard {
+                    Row(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconBadge(
+                            res = if (h.taken) R.drawable.ic_check else R.drawable.ic_x,
+                            background = if (h.taken) k.gold else k.surface2,
+                            tint = if (h.taken) k.onGold else k.muted
+                        )
+
+                        Spacer(Modifier.width(12.dp))
+
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "الجرعة ${h.dose}",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = k.text
+                            )
+                            Text(
+                                if (h.taken) "تم" else "فائتة",
+                                fontSize = 13.sp,
+                                color = k.muted
+                            )
                         }
+
+                        Text("${h.date}  ${h.time}", fontSize = 13.sp, color = k.muted)
                     }
                 }
             }
+        }
+    }
+}
+
+// ======================= الإعدادات =======================
+
+@Composable
+fun SettingsScreen(bottomPad: Dp) {
+    val k = LocalKhafagy.current
+    val context = LocalContext.current
+    val mode = ThemeStore.mode
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = pagePadding(bottomPad),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "المظهر",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = k.text
+                )
+                Text(
+                    "اختار الوضع اللي يريّحك. «تلقائي» بيمشي مع إعداد جهازك.",
+                    fontSize = 13.sp,
+                    color = k.muted
+                )
+            }
+        }
+
+        item {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ThemeOption(
+                    mode = ThemeMode.SYSTEM,
+                    label = "تلقائي",
+                    selected = mode == ThemeMode.SYSTEM,
+                    modifier = Modifier.weight(1f)
+                ) { ThemeStore.set(context, ThemeMode.SYSTEM) }
+
+                ThemeOption(
+                    mode = ThemeMode.LIGHT,
+                    label = "نهاري",
+                    selected = mode == ThemeMode.LIGHT,
+                    modifier = Modifier.weight(1f)
+                ) { ThemeStore.set(context, ThemeMode.LIGHT) }
+
+                ThemeOption(
+                    mode = ThemeMode.DARK,
+                    label = "ليلي",
+                    selected = mode == ThemeMode.DARK,
+                    modifier = Modifier.weight(1f)
+                ) { ThemeStore.set(context, ThemeMode.DARK) }
+            }
+        }
+
+        item {
+            Column(
+                Modifier.fillMaxWidth().padding(top = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Wordmark(width = 130.dp)
+                Text("صندوق الدواء الذكي", fontSize = 13.sp, color = k.muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeOption(
+    mode: ThemeMode,
+    label: String,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val k = LocalKhafagy.current
+    val shape = RoundedCornerShape(20.dp)
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(k.surface)
+            .border(2.dp, if (selected) k.accent else Color.Transparent, shape)
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        val thumbShape = RoundedCornerShape(12.dp)
+
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
+                .clip(thumbShape)
+                .border(1.dp, k.line, thumbShape)
+        ) {
+            when (mode) {
+                ThemeMode.LIGHT -> ThumbPreview(dark = false)
+                ThemeMode.DARK -> ThumbPreview(dark = true)
+                ThemeMode.SYSTEM -> {
+                    ThumbPreview(dark = true)
+                    Box(Modifier.fillMaxSize().clip(DiagonalHalf)) {
+                        ThumbPreview(dark = false)
+                    }
+                }
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = k.text)
+            if (selected) {
+                Spacer(Modifier.width(4.dp))
+                KIcon(R.drawable.ic_check, k.accent, 14.dp)
+            }
+        }
+    }
+}
+
+private val DiagonalHalf = GenericShape { size, _ ->
+    moveTo(0f, 0f)
+    lineTo(size.width * 0.6f, 0f)
+    lineTo(size.width * 0.4f, size.height)
+    lineTo(0f, size.height)
+    close()
+}
+
+@Composable
+private fun ThumbPreview(dark: Boolean) {
+    val bg = if (dark) Color(0xFF0A1226) else Color(0xFFF4F6FB)
+    val strong = if (dark) Color(0xFFE2BD6A) else Color(0xFF0D2A5E)
+    val soft = if (dark) Color(0xFF1C2849) else Color(0xFFDDE3EF)
+    val card = if (dark) Color(0xFF111B34) else Color.White
+
+    Box(Modifier.fillMaxSize().background(bg)) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(0.6f)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(strong)
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(soft)
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(soft)
+            )
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(card)
+            )
         }
     }
 }
