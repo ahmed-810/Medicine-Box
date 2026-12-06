@@ -23,6 +23,7 @@ enum class AppLang(val key: String, val tag: String) {
 object LangStore {
     private const val PREFS = "khafagy_ui"
     private const val KEY = "app_lang"
+    private const val PENDING = "launcher_name_pending"
 
     // أسماء الـ activity-alias في AndroidManifest.xml (كل واحد باسم تطبيق مختلف)
     private const val ALIAS_AR = "com.example.medicinebox.LauncherAr"
@@ -53,7 +54,11 @@ object LangStore {
         return base.createConfigurationContext(config)
     }
 
-    /** يغيّر اللغة، يبدّل اسم الأيقونة، ويعيد رسم الشاشة بالغة الجديدة. */
+    /**
+     * يغيّر اللغة ويعيد رسم الشاشة فورًا. اسم الأيقونة مابيتبدّلش هنا،
+     * لأن تعطيل أيقونة التشغيل والتطبيق مفتوح ممكن يقفله. بيتبدّل لما
+     * المستخدم يسيب التطبيق (شوف [syncLauncherName]).
+     */
     fun set(activity: Activity, lang: AppLang) {
         if (current(activity) == lang) return
 
@@ -62,21 +67,30 @@ object LangStore {
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY, lang.key)
+            .putBoolean(PENDING, true)
             .apply()
 
         cached = lang
 
-        applyLauncherName(app, lang)
         Notifier.createChannels(app)   // يحدّث أسماء قنوات الإشعارات باللغة الجديدة
 
         activity.recreate()
     }
 
     /**
-     * اسم التطبيق على الشاشة الرئيسية بيتحدد من الـ manifest، فبنفعّل
-     * الـ alias اللي اسمه باللغة المطلوبة ونقفل التاني.
-     * الموبايل ممكن ياخد كام ثانية عشان يحدّث الاسم.
+     * بيتنادى لما التطبيق يروح للخلفية: لو اللغة اتغيّرت، يبدّل اسم الأيقونة
+     * على الشاشة الرئيسية. الموبايل ممكن ياخد كام ثانية عشان يحدّث الاسم.
      */
+    fun syncLauncherName(context: Context) {
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(PENDING, false)) return
+
+        applyLauncherName(app, current(app))
+        prefs.edit().putBoolean(PENDING, false).apply()
+    }
+
+    /** بيفعّل الـ alias اللي اسمه باللغة المطلوبة (من الـ manifest) ويقفل التاني. */
     private fun applyLauncherName(context: Context, lang: AppLang) {
         val pm = context.packageManager
         val ar = ComponentName(context.packageName, ALIAS_AR)

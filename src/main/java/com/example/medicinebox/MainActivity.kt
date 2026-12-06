@@ -92,6 +92,13 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(LangStore.wrap(newBase))
     }
 
+    // اسم الأيقونة على الشاشة الرئيسية بيتبدّل لما المستخدم يسيب التطبيق،
+    // مش وهو مفتوح (تغيير الأيقونة والتطبيق شغال ممكن يقفله)
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) LangStore.syncLauncherName(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
