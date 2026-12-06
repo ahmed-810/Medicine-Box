@@ -41,7 +41,7 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="language">Language</string>
-    <string name="language_hint">Changes the app language and its name on your home screen. The icon name may take a few seconds to update.</string>
+    <string name="language_hint">Changes the app language right away. Its name on your home screen updates once you leave the app.</string>
     <string name="app_tagline">Smart medicine box</string>
     <string name="ch_dose_name">Medicine schedule</string>
     <string name="ch_dose_desc">Alert when each dose is due</string>
