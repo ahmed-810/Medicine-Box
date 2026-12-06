@@ -41,7 +41,7 @@
     <string name="theme_light">نهاري</string>
     <string name="theme_dark">ليلي</string>
     <string name="language">اللغة</string>
-    <string name="language_hint">بتغيّر لغة التطبيق واسمه على شاشة الموبايل الرئيسية. اسم الأيقونة ممكن ياخد ثواني عشان يتحدّث.</string>
+    <string name="language_hint">بتتغيّر لغة التطبيق فورًا. اسمه على شاشة الموبايل الرئيسية بيتحدّث لما تقفل التطبيق.</string>
     <string name="app_tagline">صندوق الدواء الذكي</string>
     <string name="ch_dose_name">مواعيد الدواء</string>
     <string name="ch_dose_desc">تنبيه عند حلول موعد كل جرعة</string>
