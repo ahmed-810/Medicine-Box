@@ -30,6 +30,14 @@ object ThemeStore {
     var mode by mutableStateOf(ThemeMode.SYSTEM)
         private set
 
+    /** الوضع المحفوظ من غير ما نغيّر الحالة (بنحتاجه بدري قبل ما الشاشة تتبني). */
+    fun saved(context: Context): ThemeMode {
+        val v = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY, null)
+        return ThemeMode.entries.firstOrNull { it.key == v } ?: ThemeMode.SYSTEM
+    }
+
     fun load(context: Context) {
         val saved = context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
