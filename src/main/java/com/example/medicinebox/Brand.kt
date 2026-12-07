@@ -122,7 +122,7 @@ private fun MaskLayer(
                         val pulse = sin(p * 3.1415927f)
                         drawRect(
                             brush = sheenBrush(size.width, size.height, p, Color(0xFFFFC94D).copy(alpha = 0.55f * pulse)),
-                            blendMode = BlendMode.Plus
+                            blendMode = BlendMode.SrcAtop
                         )
                         drawRect(
                             brush = sheenBrush(size.width, size.height, p, Color(0xFFFFF4C8).copy(alpha = 0.95f * pulse)),
@@ -130,7 +130,7 @@ private fun MaskLayer(
                         )
                         drawRect(
                             color = Color(0xFFFFB92E).copy(alpha = 0.22f * pulse),
-                            blendMode = BlendMode.Plus
+                            blendMode = BlendMode.SrcAtop
                         )
                     } else {
                         drawRect(
@@ -191,23 +191,6 @@ fun LogoMark(
     val k = LocalKhafagy.current
 
     Box(modifier.size(size)) {
-        if (k.isDark && sheen != null) {
-            Canvas(Modifier.fillMaxSize()) {
-                val p = sheen.invoke()
-                if (p > 0f && p < 1f) {
-                    val a = 0.28f * sin(p * 3.1415927f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            listOf(Color(0xFFFFC94D).copy(alpha = a), Color(0x00FFC94D)),
-                            center = center,
-                            radius = this.size.minDimension * 0.6f
-                        ),
-                        radius = this.size.minDimension * 0.6f,
-                        center = center
-                    )
-                }
-            }
-        }
         MaskLayer(
             resId = R.drawable.lg_navy_top,
             brush = Brush.linearGradient(listOf(k.navyA, k.navyB)),
