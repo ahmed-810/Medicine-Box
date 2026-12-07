@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -93,6 +94,26 @@ private fun sheenBrush(w: Float, h: Float, p: Float, color: Color): Brush {
     )
 }
 
+/** هالة دهبية بتتمدد حوالين شكل الحروف نفسه (مش مستطيل) وبتنبض مع اللمعة. */
+@Composable
+private fun GlowHalo(resId: Int, sheen: (() -> Float)?, modifier: Modifier = Modifier) {
+    val s = sheen ?: return
+    for ((sc, peak) in listOf(1.14f to 0.18f, 1.08f to 0.30f, 1.03f to 0.5f)) {
+        Image(
+            painter = painterResource(resId),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            colorFilter = ColorFilter.tint(Color(0xFFFFC94D)),
+            modifier = modifier.graphicsLayer {
+                val p = s()
+                alpha = if (p > 0f && p < 1f) sin(p * 3.1415927f) * peak else 0f
+                scaleX = sc
+                scaleY = sc
+            }
+        )
+    }
+}
+
 /**
  * يرسم صورة PNG (سودا + شفافية) كقناع، ويلوّنها بالـ brush،
  * وفوقها لمعة بتعدّي لما [sheen] يرجّع قيمة بين 0 و 1.
@@ -121,7 +142,7 @@ private fun MaskLayer(
                         // وضع ليلي: الذهب بيسطع فعلاً (إضافة ضوء) بدل شريط مسطّح
                         val pulse = sin(p * 3.1415927f)
                         drawRect(
-                            brush = sheenBrush(size.width, size.height, p, Color(0xFFFFC94D).copy(alpha = 0.55f * pulse)),
+                            brush = sheenBrush(size.width, size.height, p, Color(0xFFFFC94D).copy(alpha = 0.8f * pulse)),
                             blendMode = BlendMode.SrcAtop
                         )
                         drawRect(
@@ -129,7 +150,7 @@ private fun MaskLayer(
                             blendMode = BlendMode.SrcAtop
                         )
                         drawRect(
-                            color = Color(0xFFFFB92E).copy(alpha = 0.22f * pulse),
+                            color = Color(0xFFFFB92E).copy(alpha = 0.40f * pulse),
                             blendMode = BlendMode.SrcAtop
                         )
                     } else {
@@ -162,6 +183,10 @@ fun Wordmark(modifier: Modifier = Modifier, width: Dp = 116.dp) {
     }
 
     Box(modifier.width(width).aspectRatio(726f / 288f)) {
+        if (k.isDark) {
+            GlowHalo(R.drawable.wm_swoosh, sheen, Modifier.fillMaxSize())
+            GlowHalo(R.drawable.wm_text, sheen, Modifier.fillMaxSize())
+        }
         MaskLayer(
             resId = R.drawable.wm_text,
             brush = Brush.verticalGradient(listOf(k.wordInk2, k.wordInk)),
@@ -191,6 +216,7 @@ fun LogoMark(
     val k = LocalKhafagy.current
 
     Box(modifier.size(size)) {
+        if (k.isDark) GlowHalo(R.drawable.lg_gold, sheen, Modifier.fillMaxSize())
         MaskLayer(
             resId = R.drawable.lg_navy_top,
             brush = Brush.linearGradient(listOf(k.navyA, k.navyB)),
