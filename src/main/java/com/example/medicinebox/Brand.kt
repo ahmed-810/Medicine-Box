@@ -55,6 +55,9 @@ import kotlin.math.sin
 private const val TAU = 6.2831855f
 private const val DEG_TO_RAD = 0.017453292f
 
+/** لمعة ذهبية هادية للوضع الليلي (نفس حركة النهاري). */
+private val DarkGoldShine = Color(0xE6FFD36B)
+
 private val GoldBar = Brush.horizontalGradient(
     listOf(Color(0xFFB88F3A), Color(0xFFECCA7C), Color(0xFFB88F3A))
 )
@@ -183,24 +186,20 @@ fun Wordmark(modifier: Modifier = Modifier, width: Dp = 116.dp) {
     }
 
     Box(modifier.width(width).aspectRatio(726f / 288f)) {
-        if (k.isDark) {
-            GlowHalo(R.drawable.wm_swoosh, sheen, Modifier.fillMaxSize())
-            GlowHalo(R.drawable.wm_text, sheen, Modifier.fillMaxSize())
-        }
         MaskLayer(
             resId = R.drawable.wm_text,
             brush = Brush.verticalGradient(listOf(k.wordInk2, k.wordInk)),
             modifier = Modifier.fillMaxSize(),
-            sheenColor = k.shine,
+            sheenColor = if (k.isDark) DarkGoldShine else k.shine,
             sheen = sheen
         )
         MaskLayer(
             resId = R.drawable.wm_swoosh,
             brush = GoldBar,
             modifier = Modifier.fillMaxSize(),
-            sheenColor = k.shine,
+            sheenColor = if (k.isDark) DarkGoldShine else k.shine,
             sheen = sheen,
-            glow = k.isDark
+            glow = false
         )
     }
 }
@@ -216,7 +215,6 @@ fun LogoMark(
     val k = LocalKhafagy.current
 
     Box(modifier.size(size)) {
-        if (k.isDark) GlowHalo(R.drawable.lg_gold, sheen, Modifier.fillMaxSize())
         MaskLayer(
             resId = R.drawable.lg_navy_top,
             brush = Brush.linearGradient(listOf(k.navyA, k.navyB)),
@@ -231,9 +229,9 @@ fun LogoMark(
             resId = R.drawable.lg_gold,
             brush = GoldLogo,
             modifier = Modifier.fillMaxSize(),
-            sheenColor = Color(0xF2FFFAE1),
+            sheenColor = if (k.isDark) DarkGoldShine else Color(0xF2FFFAE1),
             sheen = sheen,
-            glow = k.isDark
+            glow = false
         )
     }
 }
