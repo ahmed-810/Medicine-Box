@@ -77,4 +77,13 @@
     <string name="score_fair">Fair</string>
     <string name="score_poor">Poor</string>
     <string name="chart_cd">Took %1$s of %2$s doses</string>
+    <string name="pdf_title">Dose report</string>
+    <string name="pdf_report_for">Report for %1$s</string>
+    <string name="pdf_col_dose">Dose</string>
+    <string name="pdf_col_status">Status</string>
+    <string name="pdf_col_time">Time</string>
+    <string name="pdf_export">Create PDF</string>
+    <string name="pdf_share">Share report</string>
+    <string name="pdf_ready">Report ready</string>
+    <string name="pdf_failed">Couldn't create the file</string>
 </resources>
