@@ -1,0 +1,188 @@
+package com.example.medicinebox
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+
+/** تقرير الجرعات ليوم واحد كملف PDF، وبعدها مشاركته على أي تطبيق (واتساب وغيره). */
+object PdfExport {
+
+    private const val W = 595   // A4 بالنقط
+    private const val H = 842
+    private const val M = 40f
+
+    fun create(context: Context, date: String, items: List<HistoryItem>): Uri {
+        val rtl = LangStore.current(context) == AppLang.AR
+        val taken = items.count { it.taken }
+        val missed = items.size - taken
+        val percent = if (items.isEmpty()) 0 else taken * 100 / items.size
+
+        val navy = Color.parseColor("#0D2A5E")
+        val gold = Color.parseColor("#B88F3A")
+        val grey = Color.parseColor("#5C6784")
+        val green = Color.parseColor("#1FA855")
+        val red = Color.parseColor("#E5383B")
+
+        fun paint(size: Float, color: Int, bold: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size
+            this.color = color
+            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
+
+        val doc = PdfDocument()
+        var pageNo = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
+        var c = page.canvas
+        var y = M
+
+        // x لنص حسب الاتجاه: عربي يمين، إنجليزي شمال
+        fun text(s: String, p: Paint, yy: Float, col: Int = -1) {
+            val x = if (col >= 0) col.toFloat() else if (rtl) W - M else M
+            p.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
+            c.drawText(s, x, yy, p)
+        }
+
+        // الهيدر
+        c.drawRect(0f, 0f, W.toFloat(), 90f, Paint().apply { this.color = navy })
+        c.drawRect(0f, 90f, W.toFloat(), 94f, Paint().apply { this.color = gold })
+        text("Khafagy", paint(26f, Color.WHITE, true), 44f)
+        text(context.tr(R.string.pdf_title), paint(14f, Color.parseColor("#E8D5A1")), 68f)
+        y = 128f
+
+        text(context.tr(R.string.pdf_report_for, date), paint(16f, navy, true), y)
+        y += 28f
+
+        // ملخّص
+        val box = Paint().apply { this.color = Color.parseColor("#F1F4FA") }
+        val colW = (W - 2 * M - 20f) / 3f
+        val stats = listOf(
+            "$percent%" to context.tr(R.string.stat_adherence),
+            taken.toString() to context.tr(R.string.history_taken),
+            missed.toString() to context.tr(R.string.history_missed)
+        )
+        stats.forEachIndexed { i, (v, l) ->
+            val left = M + i * (colW + 10f)
+            c.drawRoundRect(left, y, left + colW, y + 56f, 10f, 10f, box)
+            val vp = paint(20f, if (i == 2 && missed > 0) red else navy, true).apply { textAlign = Paint.Align.CENTER }
+            val lp = paint(11f, grey).apply { textAlign = Paint.Align.CENTER }
+            c.drawText(v, left + colW / 2, y + 28f, vp)
+            c.drawText(l, left + colW / 2, y + 46f, lp)
+        }
+        y += 76f
+
+        // رسم الدالة
+        val sorted = items.sortedBy { it.time }
+        if (sorted.isNotEmpty()) {
+            val cl = M + 24f
+            val cr = W - M - 10f
+            val ct = y + 6f
+            val cb = y + 130f
+            val axis = Paint().apply { this.color = Color.parseColor("#C9D0E0"); strokeWidth = 1f }
+            val n = sorted.size
+            val yMax = n.coerceAtLeast(1)
+
+            fun xAt(i: Int) = if (n == 1) (cl + cr) / 2 else cl + 20f + (cr - cl - 20f) * i / (n - 1)
+            fun yAt(v: Int) = cb - (cb - ct) * v / yMax
+
+            for (v in 0..yMax) {
+                c.drawLine(cl, yAt(v), cr, yAt(v), axis)
+                c.drawText(v.toString(), M, yAt(v) + 4f, paint(9f, grey))
+            }
+
+            var req = 0
+            var tak = 0
+            val pts = sorted.map { req++; if (it.taken) tak++; Triple(it.time, req, tak) }
+
+            val reqLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = grey; strokeWidth = 2f
+                pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f, 4f), 0f)
+            }
+            for (j in 0 until n - 1) {
+                c.drawLine(xAt(j), yAt(pts[j].second), xAt(j + 1), yAt(pts[j + 1].second), reqLine)
+            }
+            val lineP = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 3.5f; strokeCap = Paint.Cap.ROUND }
+            for (j in 0 until n - 1) {
+                val miss = (pts[j + 1].second - pts[j + 1].third).toFloat() / yMax
+                lineP.color = ratioColor(miss)
+                c.drawLine(xAt(j), yAt(pts[j].third), xAt(j + 1), yAt(pts[j + 1].third), lineP)
+            }
+            pts.forEachIndexed { i, t ->
+                val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ratioColor((t.second - t.third).toFloat() / yMax) }
+                c.drawCircle(xAt(i), yAt(t.third), 4.5f, dot)
+                val lp = paint(9f, grey).apply { textAlign = Paint.Align.CENTER }
+                c.drawText(t.first, xAt(i), cb + 14f, lp)
+            }
+            y = cb + 40f
+        }
+
+        // الجدول
+        fun header(yy: Float) {
+            c.drawRect(M, yy - 16f, W - M, yy + 8f, Paint().apply { this.color = navy })
+            val hp = paint(12f, Color.WHITE, true)
+            val cols = if (rtl) listOf(W - M - 8f, W - M - 150f, M + 90f) else listOf(M + 8f, M + 150f, W - M - 90f)
+            hp.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
+            c.drawText(context.tr(R.string.pdf_col_dose), cols[0], yy, hp)
+            c.drawText(context.tr(R.string.pdf_col_status), cols[1], yy, hp)
+            c.drawText(context.tr(R.string.pdf_col_time), cols[2], yy, hp)
+        }
+        header(y)
+        y += 28f
+
+        sorted.forEachIndexed { i, h ->
+            if (y > H - 60f) {
+                doc.finishPage(page)
+                pageNo++
+                page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
+                c = page.canvas
+                y = M + 20f
+                header(y)
+                y += 28f
+            }
+            if (i % 2 == 0) c.drawRect(M, y - 16f, W - M, y + 8f, Paint().apply { color = Color.parseColor("#F7F9FC") })
+            val rp = paint(12f, navy)
+            val sp = paint(12f, if (h.taken) green else red, true)
+            val cols = if (rtl) listOf(W - M - 8f, W - M - 150f, M + 90f) else listOf(M + 8f, M + 150f, W - M - 90f)
+            rp.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
+            sp.textAlign = rp.textAlign
+            c.drawText(context.tr(R.string.dose_n, h.dose.toString()), cols[0], y, rp)
+            c.drawText(context.tr(if (h.taken) R.string.history_taken else R.string.history_missed), cols[1], y, sp)
+            c.drawText(h.time, cols[2], y, rp)
+            y += 26f
+        }
+
+        doc.finishPage(page)
+
+        val dir = File(context.cacheDir, "reports").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val file = File(dir, "Khafagy-$date.pdf")
+        file.outputStream().use { doc.writeTo(it) }
+        doc.close()
+
+        return FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+    }
+
+    fun share(context: Context, uri: Uri) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, context.tr(R.string.pdf_share)))
+    }
+
+    // نفس تدرّج الشاشة: أزرق ← أخضر ← أصفر ← أحمر
+    private fun ratioColor(r: Float): Int {
+        val stops = intArrayOf(0xFF2F6BFF.toInt(), 0xFF1FA855.toInt(), 0xFFF2B705.toInt(), 0xFFE5383B.toInt())
+        val t = r.coerceIn(0f, 1f) * (stops.size - 1)
+        val i = t.toInt().coerceAtMost(stops.size - 2)
+        val f = t - i
+        fun ch(sh: Int) = (((stops[i] shr sh) and 255) * (1 - f) + ((stops[i + 1] shr sh) and 255) * f).toInt()
+        return Color.rgb(ch(16), ch(8), ch(0))
+    }
+}
