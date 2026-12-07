@@ -85,5 +85,5 @@
     <string name="pdf_export">Create PDF</string>
     <string name="pdf_share">Share report</string>
     <string name="pdf_ready">Report ready</string>
-    <string name="pdf_failed">Couldn't create the file</string>
+    <string name="pdf_failed">Could not create the file</string>
 </resources>
