@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
                     var introDone by rememberSaveable { mutableStateOf(IntroStore.seen(ctx)) }
 
                     Box(Modifier.fillMaxSize()) {
-                        App()
+                        App(startReady = introDone)
                         StartupLoader(visible = !booted && introDone)
                         IntroVideo(
                             visible = !introDone,
@@ -202,7 +202,7 @@ private fun pageTitles(): List<String> = listOf(
 )
 
 @Composable
-fun App(vm: MainViewModel = viewModel()) {
+fun App(startReady: Boolean = true, vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     val k = LocalKhafagy.current
@@ -234,8 +234,9 @@ fun App(vm: MainViewModel = viewModel()) {
     }
 
     // نطلب إذن البلوتوث وإذن الإشعارات مرة واحدة عند فتح التطبيق
-    LaunchedEffect(Unit) {
-        requestPermission()
+    // (ومع فيديو أول مرة: بعد ما الفيديو يخلص مش وهو شغال)
+    LaunchedEffect(startReady) {
+        if (startReady) requestPermission()
     }
 
     LaunchedEffect(hasPermission) {
