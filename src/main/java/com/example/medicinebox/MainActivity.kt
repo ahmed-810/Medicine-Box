@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import kotlinx.coroutines.withContext
@@ -101,7 +102,19 @@ class MainActivity : ComponentActivity() {
     // اللغة اللي المستخدم اختارها (عربي أو English) بتتطبق على الشاشة كلها،
     // واتجاه الشاشة (يمين/شمال) بيتغير معاها لوحده
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(LangStore.wrap(newBase))
+        val wrapped = LangStore.wrap(newBase)
+
+        // لو المستخدم اختار نهاري/ليلي من الإعدادات، موارد الألوان (خلفية البداية)
+        // تتبعه هو مش وضع الموبايل، عشان ما يظهرش الوضع التاني ثانية في الأول
+        val mode = ThemeStore.saved(newBase)
+        if (mode == ThemeMode.SYSTEM) {
+            super.attachBaseContext(wrapped)
+        } else {
+            val cfg = Configuration(wrapped.resources.configuration)
+            val night = if (mode == ThemeMode.DARK) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            cfg.uiMode = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+            super.attachBaseContext(wrapped.createConfigurationContext(cfg))
+        }
     }
 
     // اسم الأيقونة على الشاشة الرئيسية بيتبدّل لما المستخدم يسيب التطبيق،
@@ -137,9 +150,20 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    val ctx = LocalContext.current
+                    // فيديو البداية بيظهر أول مرة تتفتح فيها التطبيق بس
+                    var introDone by rememberSaveable { mutableStateOf(IntroStore.seen(ctx)) }
+
                     Box(Modifier.fillMaxSize()) {
                         App()
-                        StartupLoader(visible = !booted)
+                        StartupLoader(visible = !booted && introDone)
+                        IntroVideo(
+                            visible = !introDone,
+                            onFinished = {
+                                IntroStore.markSeen(ctx)
+                                introDone = true
+                            }
+                        )
                     }
                 }
             }
