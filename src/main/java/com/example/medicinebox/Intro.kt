@@ -8,7 +8,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,22 +57,30 @@ fun IntroVideo(visible: Boolean, onFinished: () -> Unit, modifier: Modifier = Mo
         }
     }
 
+    val k = LocalKhafagy.current
+    val videoRes = if (k.isDark) R.raw.khafagy_intro_dark else R.raw.khafagy_intro_light
+
     AnimatedVisibility(
         visible = visible,
         exit = fadeOut(tween(400)),
         modifier = modifier
     ) {
-        Box(
+        BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black)
-                .pointerInput(Unit) { detectTapGestures { finish() } }
+                .background(if (k.isDark) Color.Black else k.bg)
+                .clipToBounds()
+                .pointerInput(Unit) { detectTapGestures { finish() } },
+            contentAlignment = Alignment.Center
         ) {
+            // الفيديو طولي 9:16. بنملّا الشاشة بيه، وأي زيادة بسيطة بتتقص من الأطراف
+            val w = maxOf(maxWidth, maxHeight * 9f / 16f)
+
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.requiredSize(w, w * 16f / 9f),
                 factory = { c ->
                     VideoView(c).apply {
-                        setVideoURI(Uri.parse("android.resource://${c.packageName}/${R.raw.khafagy_intro}"))
+                        setVideoURI(Uri.parse("android.resource://${c.packageName}/$videoRes"))
                         setOnPreparedListener { mp ->
                             mp.isLooping = false
                             start()
