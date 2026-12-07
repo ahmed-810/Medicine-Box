@@ -77,4 +77,13 @@
     <string name="score_fair">متوسط</string>
     <string name="score_poor">ضعيف</string>
     <string name="chart_cd">تم تناول %1$s من %2$s جرعة</string>
+    <string name="pdf_title">تقرير الجرعات</string>
+    <string name="pdf_report_for">تقرير يوم %1$s</string>
+    <string name="pdf_col_dose">الجرعة</string>
+    <string name="pdf_col_status">الحالة</string>
+    <string name="pdf_col_time">الوقت</string>
+    <string name="pdf_export">إنشاء PDF</string>
+    <string name="pdf_share">مشاركة التقرير</string>
+    <string name="pdf_ready">التقرير جاهز</string>
+    <string name="pdf_failed">تعذّر إنشاء الملف</string>
 </resources>
