@@ -56,7 +56,7 @@ private const val TAU = 6.2831855f
 private const val DEG_TO_RAD = 0.017453292f
 
 /** لمعة ذهبية هادية للوضع الليلي (نفس حركة النهاري). */
-private val DarkGoldShine = Color(0xE6FFD36B)
+private val DarkGoldShine = Color(0xFFFFC21F)
 
 private val GoldBar = Brush.horizontalGradient(
     listOf(Color(0xFFB88F3A), Color(0xFFECCA7C), Color(0xFFB88F3A))
@@ -83,9 +83,9 @@ fun rememberAnimationsEnabled(): Boolean {
 
 // ======================= طبقة قناع بلون وتدرج ولمعة =======================
 
-private fun sheenBrush(w: Float, h: Float, p: Float, color: Color): Brush {
+private fun sheenBrush(w: Float, h: Float, p: Float, color: Color, halfFrac: Float = 0.22f): Brush {
     val cx = (-0.5f + 2f * p) * w
-    val half = 0.22f * w
+    val half = halfFrac * w
     return Brush.linearGradient(
         colorStops = arrayOf(
             0f to color.copy(alpha = 0f),
@@ -158,7 +158,10 @@ private fun MaskLayer(
                         )
                     } else {
                         drawRect(
-                            brush = sheenBrush(size.width, size.height, p, sheenColor),
+                            brush = sheenBrush(
+                            size.width, size.height, p, sheenColor,
+                            if (sheenColor == DarkGoldShine) 0.34f else 0.22f
+                        ),
                             blendMode = BlendMode.SrcAtop
                         )
                     }
@@ -182,7 +185,7 @@ fun Wordmark(modifier: Modifier = Modifier, width: Dp = 116.dp) {
     )
     // اللمعة بتعدّي في آخر 28% من الدورة، والباقي ثابت
     val sheen: () -> Float = {
-        if (animate) ((cycle - 0.72f) / 0.28f).coerceIn(0f, 1f) else 0f
+        if (animate) ((cycle - (if (k.isDark) 0.64f else 0.72f)) / (if (k.isDark) 0.36f else 0.28f)).coerceIn(0f, 1f) else 0f
     }
 
     Box(modifier.width(width).aspectRatio(726f / 288f)) {
