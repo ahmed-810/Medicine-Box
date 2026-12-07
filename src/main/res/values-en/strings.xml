@@ -63,4 +63,18 @@
     <string name="msg_saved">Saved ✅</string>
     <string name="msg_rtc_set">Box clock set ✅</string>
     <string name="msg_box_error">Box error: %1$s</string>
+    <string name="history_chart_title">Dose adherence</string>
+    <string name="legend_required">Required</string>
+    <string name="legend_taken">Taken</string>
+    <string name="stat_adherence">Adherence</string>
+    <string name="stat_missed">Missed</string>
+    <string name="axis_doses">Doses</string>
+    <string name="axis_time">Dose time</string>
+    <string name="details_title">Details</string>
+    <string name="details_summary">Taken %1$s • Missed %2$s</string>
+    <string name="score_excellent">Excellent</string>
+    <string name="score_good">Good</string>
+    <string name="score_fair">Fair</string>
+    <string name="score_poor">Poor</string>
+    <string name="chart_cd">Took %1$s of %2$s doses</string>
 </resources>
