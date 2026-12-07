@@ -103,7 +103,8 @@ private fun MaskLayer(
     brush: Brush,
     modifier: Modifier = Modifier,
     sheenColor: Color = Color.White,
-    sheen: (() -> Float)? = null
+    sheen: (() -> Float)? = null,
+    glow: Boolean = false
 ) {
     Image(
         painter = painterResource(resId),
@@ -116,10 +117,27 @@ private fun MaskLayer(
                 drawRect(brush = brush, blendMode = BlendMode.SrcAtop)
                 val p = sheen?.invoke()
                 if (p != null && p > 0f && p < 1f) {
-                    drawRect(
-                        brush = sheenBrush(size.width, size.height, p, sheenColor),
-                        blendMode = BlendMode.SrcAtop
-                    )
+                    if (glow) {
+                        // وضع ليلي: الذهب بيسطع فعلاً (إضافة ضوء) بدل شريط مسطّح
+                        val pulse = sin(p * 3.1415927f)
+                        drawRect(
+                            brush = sheenBrush(size.width, size.height, p, Color(0xFFFFC94D).copy(alpha = 0.55f * pulse)),
+                            blendMode = BlendMode.Plus
+                        )
+                        drawRect(
+                            brush = sheenBrush(size.width, size.height, p, Color(0xFFFFF4C8).copy(alpha = 0.95f * pulse)),
+                            blendMode = BlendMode.SrcAtop
+                        )
+                        drawRect(
+                            color = Color(0xFFFFB92E).copy(alpha = 0.22f * pulse),
+                            blendMode = BlendMode.Plus
+                        )
+                    } else {
+                        drawRect(
+                            brush = sheenBrush(size.width, size.height, p, sheenColor),
+                            blendMode = BlendMode.SrcAtop
+                        )
+                    }
                 }
             }
     )
@@ -156,7 +174,8 @@ fun Wordmark(modifier: Modifier = Modifier, width: Dp = 116.dp) {
             brush = GoldBar,
             modifier = Modifier.fillMaxSize(),
             sheenColor = k.shine,
-            sheen = sheen
+            sheen = sheen,
+            glow = k.isDark
         )
     }
 }
@@ -172,6 +191,23 @@ fun LogoMark(
     val k = LocalKhafagy.current
 
     Box(modifier.size(size)) {
+        if (k.isDark && sheen != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                val p = sheen.invoke()
+                if (p > 0f && p < 1f) {
+                    val a = 0.28f * sin(p * 3.1415927f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color(0xFFFFC94D).copy(alpha = a), Color(0x00FFC94D)),
+                            center = center,
+                            radius = this.size.minDimension * 0.6f
+                        ),
+                        radius = this.size.minDimension * 0.6f,
+                        center = center
+                    )
+                }
+            }
+        }
         MaskLayer(
             resId = R.drawable.lg_navy_top,
             brush = Brush.linearGradient(listOf(k.navyA, k.navyB)),
@@ -187,7 +223,8 @@ fun LogoMark(
             brush = GoldLogo,
             modifier = Modifier.fillMaxSize(),
             sheenColor = Color(0xF2FFFAE1),
-            sheen = sheen
+            sheen = sheen,
+            glow = k.isDark
         )
     }
 }
@@ -222,6 +259,19 @@ fun LoaderHost(loading: Boolean, modifier: Modifier = Modifier) {
         visible = shown,
         enter = fadeIn(tween(250)),
         exit = fadeOut(tween(280)),
+        modifier = modifier
+    ) {
+        LoaderOverlay()
+    }
+}
+
+/** شاشة أول فتح: نفس شكل التحميل بالظبط، وبتختفي لما [visible] تبقى false. */
+@Composable
+fun StartupLoader(visible: Boolean, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(0)),
+        exit = fadeOut(tween(350)),
         modifier = modifier
     ) {
         LoaderOverlay()

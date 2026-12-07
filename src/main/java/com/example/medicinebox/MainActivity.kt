@@ -56,6 +56,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberSaveable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -79,8 +85,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
@@ -100,6 +108,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // شاشة النظام الأولى بلون وشعار البراند (مفيش خلفية رمادي)، وبعدها
+        // بتتسلّم لشاشة اللوجو المتحركة جوه التطبيق من غير ما يبان فرق
+        installSplashScreen()
         super.onCreate(savedInstanceState)
 
         enableEdgeToEdge()
@@ -114,7 +125,18 @@ class MainActivity : ComponentActivity() {
                     color = k.bg,
                     contentColor = k.text
                 ) {
-                    App()
+                    var booted by rememberSaveable { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        if (!booted) {
+                            delay(1800)
+                            booted = true
+                        }
+                    }
+
+                    Box(Modifier.fillMaxSize()) {
+                        App()
+                        StartupLoader(visible = !booted)
+                    }
                 }
             }
         }
@@ -778,19 +800,56 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
 
 // ======================= السجل =======================
 
+private const val HISTORY_SECTION_INDEX = 3
+
 @Composable
 fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
     val k = LocalKhafagy.current
+    val scope = rememberCoroutineScope()
 
     if (!state.connected) {
         NotConnected(stringResource(R.string.not_connected_hint))
         return
     }
 
+    val dates = remember(state.history) { state.history.map { it.date }.distinct().sortedDescending() }
+    var selectedDate by rememberSaveable { mutableStateOf<String?>(null) }
+    val date = if (selectedDate in dates) selectedDate else dates.firstOrNull()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    val dayItems = remember(state.history, date) {
+        state.history.filter { it.date == date }.sortedBy { it.time }
+    }
+    val points = remember(dayItems) {
+        var req = 0
+        var tak = 0
+        dayItems.map {
+            req++
+            if (it.taken) tak++
+            ChartPoint(it.time, req, tak)
+        }
+    }
+    val total = dayItems.size
+    val takenCount = dayItems.count { it.taken }
+    val missed = total - takenCount
+    val missedRatio = if (total == 0) 0f else missed.toFloat() / total
+    val lineColor = scoreColor(missedRatio, k.isDark)
+    val percent = if (total == 0) 0 else takenCount * 100 / total
+    val quality = stringResource(
+        when {
+            missed == 0 -> R.string.score_excellent
+            missedRatio <= 0.25f -> R.string.score_good
+            missedRatio <= 0.5f -> R.string.score_fair
+            else -> R.string.score_poor
+        }
+    )
+
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = pagePadding(bottomPad),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             Row(
@@ -813,12 +872,138 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
             }
         }
 
-        if (state.history.isEmpty()) {
-            item {
-                Text(stringResource(R.string.history_empty), color = k.muted)
+        if (dates.isEmpty()) {
+            item { Text(stringResource(R.string.history_empty), color = k.muted) }
+            return@LazyColumn
+        }
+
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(dates) { d ->
+                    val on = d == date
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (on) k.accent else k.surface2)
+                            .clickable { selectedDate = d }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            d.takeLast(5),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (on) k.onAccent else k.ink2
+                        )
+                    }
+                }
             }
-        } else {
-            items(state.history) { h ->
+        }
+
+        // ---- الدالة (فوق في الصفحة) ----
+        item {
+            KCard {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.history_chart_title),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = k.text,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(quality, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = lineColor)
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        LegendDot(k.ink2, stringResource(R.string.legend_required))
+                        LegendDot(lineColor, stringResource(R.string.legend_taken))
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    AdherenceChart(
+                        points = points,
+                        lineColor = lineColor,
+                        description = stringResource(R.string.chart_cd, takenCount.toString(), total.toString())
+                    )
+
+                    Text(
+                        stringResource(R.string.axis_time),
+                        fontSize = 12.sp,
+                        color = k.muted,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatBox(
+                            "$percent%",
+                            stringResource(R.string.stat_adherence),
+                            lineColor,
+                            Modifier.weight(1f)
+                        )
+                        StatBox(
+                            missed.toString(),
+                            stringResource(R.string.stat_missed),
+                            if (missed == 0) k.ink2 else scoreColor(1f, k.isDark),
+                            Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // ---- التفاصيل (اختيارية تحت الدالة) ----
+        item {
+            KCard(Modifier.clickable {
+                scope.launch {
+                    if (!expanded) {
+                        expanded = true
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        listState.animateScrollToItem(HISTORY_SECTION_INDEX)
+                    } else {
+                        listState.animateScrollToItem(0)
+                        expanded = false
+                    }
+                }
+            }) {
+                Row(
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.details_title),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = k.text
+                        )
+                        Text(
+                            stringResource(R.string.details_summary, takenCount.toString(), missed.toString()),
+                            fontSize = 13.sp,
+                            color = k.muted
+                        )
+                    }
+
+                    val rot by animateFloatAsState(if (expanded) 180f else 0f, label = "chev")
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_down),
+                        contentDescription = null,
+                        tint = k.ink2,
+                        modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = rot }
+                    )
+                }
+            }
+        }
+
+        if (expanded) {
+            items(dayItems) { h ->
                 KCard {
                     Row(
                         Modifier.fillMaxWidth().padding(14.dp),
@@ -848,11 +1033,39 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                             )
                         }
 
-                        Text("${h.date}  ${h.time}", fontSize = 13.sp, color = k.muted)
+                        Text(h.time, fontSize = 13.sp, color = k.muted)
                     }
                 }
             }
+
+            // مساحة تحت عشان الدالة تقدر تطلع لفوق بالكامل
+            item { Spacer(Modifier.fillParentMaxHeight(0.6f)) }
         }
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    val k = LocalKhafagy.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(6.dp))
+        Text(label, fontSize = 12.sp, color = k.muted)
+    }
+}
+
+@Composable
+private fun StatBox(value: String, label: String, color: Color, modifier: Modifier = Modifier) {
+    val k = LocalKhafagy.current
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(k.surface2)
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = color)
+        Text(label, fontSize = 12.sp, color = k.muted)
     }
 }
 
