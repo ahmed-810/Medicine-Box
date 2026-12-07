@@ -63,4 +63,18 @@
     <string name="msg_saved">تم الحفظ ✅</string>
     <string name="msg_rtc_set">تم ضبط ساعة الصندوق ✅</string>
     <string name="msg_box_error">خطأ من الصندوق: %1$s</string>
+    <string name="history_chart_title">التزامك بالجرعات</string>
+    <string name="legend_required">المطلوب</string>
+    <string name="legend_taken">المتناول</string>
+    <string name="stat_adherence">الالتزام</string>
+    <string name="stat_missed">فائتة</string>
+    <string name="axis_doses">عدد الجرعات</string>
+    <string name="axis_time">وقت الجرعة</string>
+    <string name="details_title">التفاصيل</string>
+    <string name="details_summary">تم %1$s • فائتة %2$s</string>
+    <string name="score_excellent">ممتاز</string>
+    <string name="score_good">جيد</string>
+    <string name="score_fair">متوسط</string>
+    <string name="score_poor">ضعيف</string>
+    <string name="chart_cd">تم تناول %1$s من %2$s جرعة</string>
 </resources>
