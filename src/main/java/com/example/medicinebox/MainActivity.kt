@@ -7,6 +7,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import android.widget.Toast
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -1003,6 +1007,43 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
         }
 
         if (expanded) {
+            item {
+                val ctx = LocalContext.current
+                var pdfUri by remember(date, dayItems) { mutableStateOf<Uri?>(null) }
+                var busy by remember { mutableStateOf(false) }
+                val failMsg = stringResource(R.string.pdf_failed)
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton(
+                        text = stringResource(if (pdfUri == null) R.string.pdf_export else R.string.pdf_ready),
+                        onClick = {
+                            val d = date
+                            if (!busy && d != null) {
+                                busy = true
+                                scope.launch {
+                                    pdfUri = runCatching {
+                                        withContext(Dispatchers.IO) { PdfExport.create(ctx, d, dayItems) }
+                                    }.getOrNull()
+                                    if (pdfUri == null) Toast.makeText(ctx, failMsg, Toast.LENGTH_SHORT).show()
+                                    busy = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = R.drawable.ic_check
+                    )
+
+                    if (pdfUri != null) {
+                        PrimaryButton(
+                            text = stringResource(R.string.pdf_share),
+                            onClick = { pdfUri?.let { PdfExport.share(ctx, it) } },
+                            modifier = Modifier.fillMaxWidth(),
+                            gold = true
+                        )
+                    }
+                }
+            }
+
             items(dayItems) { h ->
                 KCard {
                     Row(
