@@ -86,4 +86,6 @@
     <string name="pdf_share">مشاركة التقرير</string>
     <string name="pdf_ready">التقرير جاهز</string>
     <string name="pdf_failed">تعذّر إنشاء الملف</string>
+    <string name="connect_permission_blocked">اتمنع إذن البلوتوث. افتح الإعدادات ← الأذونات ← الأجهزة القريبة، وفعّله.</string>
+    <string name="action_open_settings">فتح الإعدادات</string>
 </resources>
