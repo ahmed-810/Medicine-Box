@@ -86,4 +86,6 @@
     <string name="pdf_share">Share report</string>
     <string name="pdf_ready">Report ready</string>
     <string name="pdf_failed">Could not create the file</string>
+    <string name="connect_permission_blocked">Bluetooth permission is blocked. Open Settings > Permissions > Nearby devices and allow it.</string>
+    <string name="action_open_settings">Open settings</string>
 </resources>
