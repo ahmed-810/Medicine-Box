@@ -8,6 +8,10 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.core.app.ActivityCompat
+import android.provider.Settings
+import android.content.Intent
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import android.widget.Toast
@@ -124,6 +128,13 @@ class MainActivity : ComponentActivity() {
         if (!isChangingConfigurations) LangStore.syncLauncherName(applicationContext)
     }
 
+    private val resumeTick = mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        resumeTick.intValue++
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // شاشة النظام الأولى بلون وشعار البراند (مفيش خلفية رمادي)، وبعدها
         // بتتسلّم لشاشة اللوجو المتحركة جوه التطبيق من غير ما يبان فرق
@@ -132,6 +143,7 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         ThemeStore.load(this)
+        LangStore.applySystemLocale(this)
 
         setContent {
             KhafagyTheme {
@@ -155,7 +167,7 @@ class MainActivity : ComponentActivity() {
                     var introDone by rememberSaveable { mutableStateOf(IntroStore.seen(ctx)) }
 
                     Box(Modifier.fillMaxSize()) {
-                        App(startReady = introDone)
+                        App(startReady = introDone, resumeTick = resumeTick.intValue)
                         StartupLoader(visible = !booted && introDone)
                         IntroVideo(
                             visible = !introDone,
@@ -202,7 +214,7 @@ private fun pageTitles(): List<String> = listOf(
 )
 
 @Composable
-fun App(startReady: Boolean = true, vm: MainViewModel = viewModel()) {
+fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     val k = LocalKhafagy.current
@@ -219,24 +231,64 @@ fun App(startReady: Boolean = true, vm: MainViewModel = viewModel()) {
         )
     }
 
+    // لو المستخدم رفض الإذن مرتين، أندرويد بيبطّل يعرض الرسالة. ساعتها الزرار يفتح الإعدادات.
+    var blocked by rememberSaveable { mutableStateOf(false) }
+    var autoAsked by rememberSaveable { mutableStateOf(false) }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
         val btGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            result[Manifest.permission.BLUETOOTH_CONNECT] == true
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.BLUETOOTH_CONNECT
+            ) == PackageManager.PERMISSION_GRANTED
         hasPermission = btGranted
-        if (btGranted) vm.loadDevices()
+        if (btGranted) {
+            blocked = false
+            vm.loadDevices()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val act = context as? Activity
+            blocked = act == null || !ActivityCompat.shouldShowRequestPermissionRationale(
+                act, Manifest.permission.BLUETOOTH_CONNECT
+            )
+        }
+    }
+
+    val openAppSettings = {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null)
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
     }
 
     val requestPermission = {
-        val missing = missingPermissions(context)
-        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
+        if (blocked) {
+            openAppSettings()
+        } else {
+            val missing = missingPermissions(context)
+            if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
+        }
     }
 
-    // نطلب إذن البلوتوث وإذن الإشعارات مرة واحدة عند فتح التطبيق
-    // (ومع فيديو أول مرة: بعد ما الفيديو يخلص مش وهو شغال)
+    // نطلب الأذونات مرة واحدة بس عند أول فتح (وبعد فيديو أول مرة مش وهو شغال).
+    // لو الشاشة اتعمّلها إعادة رسم (تغيير اللغة مثلًا) مانطلبهاش تاني من نفسنا.
     LaunchedEffect(startReady) {
-        if (startReady) requestPermission()
+        if (startReady && !autoAsked) {
+            autoAsked = true
+            requestPermission()
+        }
+    }
+
+    // لما يرجع من الإعدادات: نتأكد من الإذن من جديد
+    LaunchedEffect(resumeTick) {
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.BLUETOOTH_CONNECT
+            ) == PackageManager.PERMISSION_GRANTED
+        hasPermission = granted
+        if (granted) blocked = false
     }
 
     LaunchedEffect(hasPermission) {
@@ -298,7 +350,7 @@ fun App(startReady: Boolean = true, vm: MainViewModel = viewModel()) {
                         }
                 ) {
                     when (page) {
-                        0 -> HomeScreen(state, hasPermission, { requestPermission() }, vm, bottomPad)
+                        0 -> HomeScreen(state, hasPermission, blocked, { requestPermission() }, vm, bottomPad)
                         1 -> ScheduleScreen(state, vm, bottomPad)
                         2 -> HistoryScreen(state, vm, bottomPad)
                         else -> SettingsScreen(bottomPad)
@@ -493,6 +545,7 @@ private fun pagePadding(bottom: Dp) = PaddingValues(start = 16.dp, top = 8.dp, e
 fun HomeScreen(
     state: UiState,
     hasPermission: Boolean,
+    permissionBlocked: Boolean,
     onRequestPermission: () -> Unit,
     vm: MainViewModel,
     bottomPad: Dp
@@ -539,7 +592,7 @@ fun HomeScreen(
 
         if (!state.connected) {
             item {
-                ConnectCard(state, hasPermission, onRequestPermission, vm)
+                ConnectCard(state, hasPermission, permissionBlocked, onRequestPermission, vm)
             }
         } else {
             item {
@@ -567,6 +620,7 @@ fun HomeScreen(
 fun ConnectCard(
     state: UiState,
     hasPermission: Boolean,
+    permissionBlocked: Boolean,
     onRequestPermission: () -> Unit,
     vm: MainViewModel
 ) {
@@ -590,9 +644,18 @@ fun ConnectCard(
 
             when {
                 !hasPermission -> {
-                    Text(stringResource(R.string.connect_need_permission), color = k.muted)
+                    Text(
+                        stringResource(
+                            if (permissionBlocked) R.string.connect_permission_blocked
+                            else R.string.connect_need_permission
+                        ),
+                        color = k.muted
+                    )
                     PrimaryButton(
-                        text = stringResource(R.string.action_allow_bluetooth),
+                        text = stringResource(
+                            if (permissionBlocked) R.string.action_open_settings
+                            else R.string.action_allow_bluetooth
+                        ),
                         onClick = onRequestPermission,
                         icon = R.drawable.ic_bluetooth,
                         modifier = Modifier.fillMaxWidth()

@@ -1,6 +1,9 @@
 package com.example.medicinebox
 
 import android.app.Activity
+import android.app.LocaleManager
+import android.os.Build
+import android.os.LocaleList
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
@@ -74,7 +77,26 @@ object LangStore {
 
         Notifier.createChannels(app)   // يحدّث أسماء قنوات الإشعارات باللغة الجديدة
 
-        activity.recreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // أندرويد 13+: نبلّغ النظام بلغة التطبيق (بتتعمل منه إعادة رسم تلقائية)
+            // عشان رسائل النظام زي الأذونات تعرض اسم التطبيق بنفس اللغة
+            applySystemLocale(activity)
+        } else {
+            activity.recreate()
+        }
+    }
+
+    /** أندرويد 13+: يخلّي لغة التطبيق عند النظام = اللغة المختارة هنا. */
+    fun applySystemLocale(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+
+        runCatching {
+            val lm = context.getSystemService(LocaleManager::class.java)
+            val want = current(context).tag
+            if (lm.applicationLocales.toLanguageTags() != want) {
+                lm.applicationLocales = LocaleList.forLanguageTags(want)
+            }
+        }
     }
 
     /**
