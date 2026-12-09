@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.app.NotificationManager
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.core.app.ActivityCompat
 import android.provider.Settings
@@ -353,7 +354,7 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
                         0 -> HomeScreen(state, hasPermission, blocked, { requestPermission() }, vm, bottomPad)
                         1 -> ScheduleScreen(state, vm, bottomPad)
                         2 -> HistoryScreen(state, vm, bottomPad)
-                        else -> SettingsScreen(bottomPad)
+                        else -> SettingsScreen(bottomPad, resumeTick)
                     }
                 }
             }
@@ -1201,7 +1202,7 @@ private fun StatBox(value: String, label: String, color: Color, modifier: Modifi
 // ======================= الإعدادات =======================
 
 @Composable
-fun SettingsScreen(bottomPad: Dp) {
+fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
     val k = LocalKhafagy.current
     val context = LocalContext.current
     val mode = ThemeStore.mode
@@ -1297,12 +1298,178 @@ fun SettingsScreen(bottomPad: Dp) {
 
         item {
             Column(
+                Modifier.padding(top = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    stringResource(R.string.alarm_section),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = k.text
+                )
+                Text(
+                    stringResource(R.string.alarm_hint),
+                    fontSize = 13.sp,
+                    color = k.muted
+                )
+            }
+        }
+
+        item {
+            var snooze by remember { mutableIntStateOf(DoseAlarms.snoozeMinutes(context)) }
+            var every by remember { mutableIntStateOf(DoseAlarms.repeatEveryMinutes(context)) }
+            var times by remember { mutableIntStateOf(DoseAlarms.repeatMax(context)) }
+
+            KCard {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    ChoiceRow(
+                        title = stringResource(R.string.alarm_snooze),
+                        options = listOf(5, 10, 15, 30),
+                        selected = snooze,
+                        label = { stringResource(R.string.unit_min, it.toString()) }
+                    ) {
+                        snooze = it
+                        DoseAlarms.setSnoozeMinutes(context, it)
+                    }
+
+                    ChoiceRow(
+                        title = stringResource(R.string.alarm_repeat_every),
+                        options = listOf(3, 5, 10),
+                        selected = every,
+                        label = { stringResource(R.string.unit_min, it.toString()) }
+                    ) {
+                        every = it
+                        DoseAlarms.setRepeatEveryMinutes(context, it)
+                    }
+
+                    ChoiceRow(
+                        title = stringResource(R.string.alarm_repeat_times),
+                        options = listOf(0, 1, 3, 5),
+                        selected = times,
+                        label = { if (it == 0) stringResource(R.string.repeat_none) else it.toString() }
+                    ) {
+                        times = it
+                        DoseAlarms.setRepeatMax(context, it)
+                    }
+                }
+            }
+        }
+
+        // إذن المنبّه الدقيق (أندرويد 12+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            item {
+                val allowed = remember(resumeTick) { DoseAlarms.canScheduleExact(context) }
+
+                PermissionRow(
+                    title = stringResource(R.string.perm_exact_title),
+                    status = stringResource(if (allowed) R.string.perm_on else R.string.perm_exact_off),
+                    ok = allowed
+                ) {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:" + context.packageName)
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+        }
+
+        // إذن إشعار ملء الشاشة (أندرويد 14+)
+        if (Build.VERSION.SDK_INT >= 34) {
+            item {
+                val allowed = remember(resumeTick) {
+                    context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+                }
+
+                PermissionRow(
+                    title = stringResource(R.string.perm_fullscreen_title),
+                    status = stringResource(if (allowed) R.string.perm_on else R.string.perm_fullscreen_off),
+                    ok = allowed
+                ) {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                            Uri.parse("package:" + context.packageName)
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+        }
+
+        item {
+            Column(
                 Modifier.fillMaxWidth().padding(top = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Wordmark(width = 130.dp)
                 Text(stringResource(R.string.app_tagline), fontSize = 13.sp, color = k.muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceRow(
+    title: String,
+    options: List<Int>,
+    selected: Int,
+    label: @Composable (Int) -> String,
+    onSelect: (Int) -> Unit
+) {
+    val k = LocalKhafagy.current
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = k.text)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { v ->
+                val on = v == selected
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (on) k.accent else k.surface2)
+                        .clickable { onSelect(v) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        label(v),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (on) k.onAccent else k.ink2
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    title: String,
+    status: String,
+    ok: Boolean,
+    onEnable: () -> Unit
+) {
+    val k = LocalKhafagy.current
+
+    KCard {
+        Row(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = k.text)
+                Text(status, fontSize = 13.sp, color = if (ok) k.muted else k.gold)
+            }
+
+            if (ok) {
+                KIcon(R.drawable.ic_check, k.accent, 20.dp)
+            } else {
+                TextButton(onClick = onEnable) {
+                    Text(stringResource(R.string.action_enable), color = k.accent)
+                }
             }
         }
     }

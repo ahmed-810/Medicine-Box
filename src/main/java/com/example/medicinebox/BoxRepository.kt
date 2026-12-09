@@ -13,6 +13,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -32,8 +34,10 @@ import kotlinx.coroutines.launch
 // ======================= الإشعارات =======================
 
 object Notifier {
-    const val CHANNEL_DOSE = "dose_alerts"
+    const val CHANNEL_DOSE = "dose_alerts_v2"
     const val CHANNEL_CONNECTION = "box_connection"
+    const val CHANNEL_ALERT = "box_alerts"
+    private const val CHANNEL_DOSE_OLD = "dose_alerts"
 
     const val SERVICE_NOTIFICATION_ID = 1
     private const val DISCONNECTED_NOTIFICATION_ID = 2
@@ -44,6 +48,15 @@ object Notifier {
 
         val nm = ctx.getSystemService(NotificationManager::class.java)
 
+        // قناة الجرعة: صوت منبّه (مش صوت إشعار عادي) واهتزاز طويل، وبتظهر على شاشة القفل
+        val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+        val alarmAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
         val dose = NotificationChannel(
             CHANNEL_DOSE,
             ctx.tr(R.string.ch_dose_name),
@@ -51,6 +64,18 @@ object Notifier {
         ).apply {
             description = ctx.tr(R.string.ch_dose_desc)
             enableVibration(true)
+            vibrationPattern = longArrayOf(0, 600, 300, 600, 300, 900)
+            setSound(alarmUri, alarmAttrs)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
+        // تنبيهات الاتصال (فصل الصندوق): مهمة بس مش منبّه
+        val alert = NotificationChannel(
+            CHANNEL_ALERT,
+            ctx.tr(R.string.ch_alert_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = ctx.tr(R.string.ch_alert_desc)
         }
 
         val connection = NotificationChannel(
@@ -61,7 +86,11 @@ object Notifier {
             description = ctx.tr(R.string.ch_conn_desc)
         }
 
+        // القناة القديمة صوتها ما بيتغيّرش بعد ما تتعمل، فبنمسحها ونستخدم الجديدة
+        nm.deleteNotificationChannel(CHANNEL_DOSE_OLD)
+
         nm.createNotificationChannel(dose)
+        nm.createNotificationChannel(alert)
         nm.createNotificationChannel(connection)
     }
 
@@ -84,24 +113,53 @@ object Notifier {
         )
     }
 
-    /** إشعار موعد الدواء: رقم الجرعة ورقم الصندوق ووقت الجرعة */
+    /** إشعار موعد الدواء: بملء الشاشة، وفيه زرار "تم" و"أجّل". */
     @SuppressLint("MissingPermission")
     fun notifyDose(ctx: Context, doseNumber: Int, time: String) {
         if (!canNotify(ctx)) return
 
         // كل جرعة لها صندوقها: الجرعة n تفتح الصندوق n
         val text = ctx.tr(R.string.notif_dose_text, doseNumber.toString(), time)
+        val index = doseNumber - 1
+
+        fun action(act: String, requestCode: Int): PendingIntent {
+            val i = Intent(ctx, DoseActionReceiver::class.java)
+                .setAction(act)
+                .putExtra(DoseAlarms.EXTRA_INDEX, index)
+                .putExtra(DoseAlarms.EXTRA_TIME, time)
+
+            return PendingIntent.getBroadcast(
+                ctx, requestCode + doseNumber, i,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        val open = Intent(ctx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val fullScreen = PendingIntent.getActivity(
+            ctx, 10 + doseNumber, open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         val notification = NotificationCompat.Builder(ctx, CHANNEL_DOSE)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(ctx.tr(R.string.notif_dose_title))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOnlyAlertOnce(false)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent(ctx))
+            .setFullScreenIntent(fullScreen, true)
+            .addAction(0, ctx.tr(R.string.notif_action_taken), action(DoseAlarms.ACTION_TAKEN, 400))
+            .addAction(
+                0,
+                ctx.tr(R.string.notif_action_snooze, DoseAlarms.snoozeMinutes(ctx).toString()),
+                action(DoseAlarms.ACTION_SNOOZE, 500)
+            )
             .build()
 
         NotificationManagerCompat.from(ctx)
@@ -110,6 +168,7 @@ object Notifier {
 
     fun cancelDose(ctx: Context, doseNumber: Int) {
         NotificationManagerCompat.from(ctx).cancel(DOSE_NOTIFICATION_BASE + doseNumber)
+        DoseAlarms.cancelRepeat(ctx, doseNumber - 1)
     }
 
     @SuppressLint("MissingPermission")
@@ -118,7 +177,7 @@ object Notifier {
 
         val text = ctx.tr(R.string.notif_disc_text)
 
-        val notification = NotificationCompat.Builder(ctx, CHANNEL_DOSE)
+        val notification = NotificationCompat.Builder(ctx, CHANNEL_ALERT)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(ctx.tr(R.string.notif_disc_title))
             .setContentText(text)
@@ -184,6 +243,11 @@ object BoxRepository {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private val historyBuffer = mutableListOf<HistoryItem>()
+
+    /** للمنبّهات اللي بتشتغل من برّه التطبيق (ممكن العملية تكون لسه ما بدأتش). */
+    fun isConnectedNow(): Boolean = initialized && _state.value.connected
+
+    fun isPending(index: Int): Boolean = initialized && _state.value.pending.getOrNull(index) == true
 
     // ---------------- حالة التحميل (شاشة اللوجو) ----------------
 
@@ -373,12 +437,16 @@ object BoxRepository {
                     if (newPending[i] && !oldPending[i]) {
                         val time = "%02d:%02d".format(slots[i].hour, slots[i].minute)
                         Notifier.notifyDose(app, i + 1, time)
+                        DoseAlarms.scheduleRepeat(app, i, time, 1)
                     }
 
                     if (!newPending[i] && oldPending[i]) {
                         Notifier.cancelDose(app, i + 1)
                     }
                 }
+
+                // نحفظ المواعيد عند الموبايل ونضبط المنبّهات الاحتياطية
+                DoseAlarms.update(app, count, slots)
 
                 // آخر خانة في STATUS: ساعة الصندوق (yyyy-mm-dd hh:mm:ss)
                 val boxTime = p.getOrNull(12)?.trim()?.takeIf { it.isNotEmpty() }
