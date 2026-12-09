@@ -1229,6 +1229,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+ Staggered(0) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     stringResource(R.string.appearance),
@@ -1242,9 +1243,12 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                     color = k.muted
                 )
             }
-        }
+        
+ }
+}
 
         item {
+ Staggered(1) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1270,9 +1274,12 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                     modifier = Modifier.weight(1f)
                 ) { ThemeStore.set(context, ThemeMode.DARK) }
             }
-        }
+        
+ }
+}
 
         item {
+ Staggered(2) {
             Column(
                 Modifier.padding(top = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1289,9 +1296,12 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                     color = k.muted
                 )
             }
-        }
+        
+ }
+}
 
         item {
+ Staggered(3) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1309,9 +1319,12 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                     modifier = Modifier.weight(1f)
                 ) { (context as? Activity)?.let { LangStore.set(it, AppLang.EN) } }
             }
-        }
+        
+ }
+}
 
         item {
+ Staggered(4) {
             Column(
                 Modifier.padding(top = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1328,9 +1341,12 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                     color = k.muted
                 )
             }
-        }
+        
+ }
+}
 
         item {
+ Staggered(5) {
             var snooze by remember { mutableIntStateOf(DoseAlarms.snoozeMinutes(context)) }
             var every by remember { mutableIntStateOf(DoseAlarms.repeatEveryMinutes(context)) }
             var times by remember { mutableIntStateOf(DoseAlarms.repeatMax(context)) }
@@ -1368,11 +1384,14 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                     }
                 }
             }
-        }
+        
+ }
+}
 
         // إذن المنبّه الدقيق (أندرويد 12+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             item {
+ Staggered(6) {
                 val allowed = remember(resumeTick) { DoseAlarms.canScheduleExact(context) }
 
                 PermissionRow(
@@ -1387,12 +1406,15 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 }
-            }
+            
+ }
+}
         }
 
         // إذن إشعار ملء الشاشة (أندرويد 14+)
         if (Build.VERSION.SDK_INT >= 34) {
             item {
+ Staggered(7) {
                 val allowed = remember(resumeTick) {
                     context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
                 }
@@ -1409,10 +1431,13 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 }
-            }
+            
+ }
+}
         }
 
         item {
+ Staggered(8) {
             Column(
                 Modifier.fillMaxWidth().padding(top = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1421,7 +1446,9 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                 Wordmark(width = 130.dp)
                 Text(stringResource(R.string.app_tagline), fontSize = 13.sp, color = k.muted)
             }
-        }
+        
+ }
+}
     }
 }
 
@@ -1622,4 +1649,21 @@ private fun ThumbPreview(dark: Boolean) {
             )
         }
     }
+}
+
+
+/** ظهور الكروت واحد ورا التاني (فوق لتحت) أول ما الصفحة تتفتح */
+@Composable
+private fun Staggered(index: Int, content: @Composable () -> Unit) {
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(index * 70L)
+        progress.animateTo(1f, tween(420))
+    }
+    Box(
+        Modifier.graphicsLayer {
+            alpha = progress.value
+            translationY = (1f - progress.value) * 36.dp.toPx()
+        }
+    ) { content() }
 }
