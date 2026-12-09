@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -568,12 +569,14 @@ fun HomeScreen(
 ) {
     val k = LocalKhafagy.current
 
+    val stag = remember { StaggerState() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = pagePadding(bottomPad),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+ Staggered(0, stag) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -605,13 +608,17 @@ fun HomeScreen(
                 }
             }
         }
+}
 
         if (!state.connected) {
             item {
+ Staggered(1, stag) {
                 ConnectCard(state, hasPermission, permissionBlocked, onRequestPermission, vm)
             }
+}
         } else {
             item {
+ Staggered(2, stag) {
                 Text(
                     stringResource(R.string.doses_today),
                     fontSize = 18.sp,
@@ -619,8 +626,10 @@ fun HomeScreen(
                     color = k.text
                 )
             }
+}
 
             items(state.doseCount) { i ->
+ Staggered(3 + i, stag) {
                 DoseCard(
                     index = i,
                     slot = state.slots[i],
@@ -628,6 +637,7 @@ fun HomeScreen(
                     onConfirm = { vm.confirm(i) }
                 )
             }
+}
         }
     }
 }
@@ -781,12 +791,14 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
         return
     }
 
+    val stag = remember { StaggerState() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = pagePadding(bottomPad),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+ Staggered(0, stag) {
             KCard {
                 Column(
                     Modifier.padding(16.dp),
@@ -821,8 +833,10 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                 }
             }
         }
+}
 
         item {
+ Staggered(1, stag) {
             KCard {
                 Column(
                     Modifier.padding(16.dp),
@@ -859,8 +873,10 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                 }
             }
         }
+}
 
         items(state.doseCount) { i ->
+ Staggered(2 + i, stag) {
             val slot = state.slots[i]
 
             KCard {
@@ -903,6 +919,7 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                 }
             }
         }
+}
     }
 }
 
@@ -953,6 +970,8 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
         }
     )
 
+    val detailStag = remember(selectedDate, expanded) { StaggerState() }
+    val stag = remember { StaggerState() }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -960,6 +979,7 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
+ Staggered(0, stag) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -979,13 +999,17 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                 }
             }
         }
+}
 
         if (dates.isEmpty()) {
-            item { Text(stringResource(R.string.history_empty), color = k.muted) }
+            item {
+ Staggered(1, stag) { Text(stringResource(R.string.history_empty), color = k.muted) }
+}
             return@LazyColumn
         }
 
         item {
+ Staggered(2, stag) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(dates) { d ->
                     val on = d == date
@@ -1006,9 +1030,11 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                 }
             }
         }
+}
 
         // ---- الدالة (فوق في الصفحة) ----
         item {
+ Staggered(3, stag) {
             KCard {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1064,9 +1090,11 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                 }
             }
         }
+}
 
         // ---- التفاصيل (اختيارية تحت الدالة) ----
         item {
+ Staggered(4, stag) {
             KCard(Modifier.clickable {
                 scope.launch {
                     if (!expanded) {
@@ -1109,9 +1137,11 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                 }
             }
         }
+}
 
         if (expanded) {
             item {
+ Staggered(0, detailStag) {
                 val ctx = LocalContext.current
                 var pdfUri by remember(date, dayItems) { mutableStateOf<Uri?>(null) }
                 var busy by remember { mutableStateOf(false) }
@@ -1147,8 +1177,10 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                     }
                 }
             }
+}
 
-            items(dayItems) { h ->
+            itemsIndexed(dayItems) { n, h ->
+              Staggered(n + 1, detailStag) {
                 KCard {
                     Row(
                         Modifier.fillMaxWidth().padding(14.dp),
@@ -1181,6 +1213,7 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                         Text(h.time, fontSize = 13.sp, color = k.muted)
                     }
                 }
+              }
             }
 
             // مساحة تحت عشان الدالة تقدر تطلع لفوق بالكامل
@@ -1223,13 +1256,14 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
     val mode = ThemeStore.mode
     val lang = remember { LangStore.current(context) }
 
+    val stag = remember { StaggerState() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = pagePadding(bottomPad),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
- Staggered(0) {
+ Staggered(0, stag) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     stringResource(R.string.appearance),
@@ -1248,7 +1282,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
 }
 
         item {
- Staggered(1) {
+ Staggered(1, stag) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1279,7 +1313,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
 }
 
         item {
- Staggered(2) {
+ Staggered(2, stag) {
             Column(
                 Modifier.padding(top = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1301,7 +1335,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
 }
 
         item {
- Staggered(3) {
+ Staggered(3, stag) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1324,7 +1358,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
 }
 
         item {
- Staggered(4) {
+ Staggered(4, stag) {
             Column(
                 Modifier.padding(top = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1346,7 +1380,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
 }
 
         item {
- Staggered(5) {
+ Staggered(5, stag) {
             var snooze by remember { mutableIntStateOf(DoseAlarms.snoozeMinutes(context)) }
             var every by remember { mutableIntStateOf(DoseAlarms.repeatEveryMinutes(context)) }
             var times by remember { mutableIntStateOf(DoseAlarms.repeatMax(context)) }
@@ -1391,7 +1425,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
         // إذن المنبّه الدقيق (أندرويد 12+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             item {
- Staggered(6) {
+ Staggered(6, stag) {
                 val allowed = remember(resumeTick) { DoseAlarms.canScheduleExact(context) }
 
                 PermissionRow(
@@ -1414,7 +1448,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
         // إذن إشعار ملء الشاشة (أندرويد 14+)
         if (Build.VERSION.SDK_INT >= 34) {
             item {
- Staggered(7) {
+ Staggered(7, stag) {
                 val allowed = remember(resumeTick) {
                     context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
                 }
@@ -1437,7 +1471,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
         }
 
         item {
- Staggered(8) {
+ Staggered(8, stag) {
             Column(
                 Modifier.fillMaxWidth().padding(top = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1652,13 +1686,26 @@ private fun ThumbPreview(dark: Boolean) {
 }
 
 
-/** ظهور الكروت واحد ورا التاني (فوق لتحت) أول ما الصفحة تتفتح */
+/** بيفتكر مين ظهر قبل كده، عشان الحركة تشتغل مرة واحدة أول ما الصفحة تتفتح بس */
+class StaggerState {
+    private val start = System.nanoTime()
+    private val seen = HashSet<Int>()
+    fun take(index: Int): Boolean {
+        if (!seen.add(index)) return false
+        return System.nanoTime() - start < 800_000_000L
+    }
+}
+
+/** ظهور الكروت واحد ورا التاني (فوق لتحت) أول ما الصفحة تتفتح، من غير ما تتكرر مع السكرول */
 @Composable
-private fun Staggered(index: Int, content: @Composable () -> Unit) {
-    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(index * 70L)
-        progress.animateTo(1f, tween(420))
+fun Staggered(index: Int, stag: StaggerState, content: @Composable () -> Unit) {
+    val animate = remember { stag.take(index) }
+    val progress = remember { androidx.compose.animation.core.Animatable(if (animate) 0f else 1f) }
+    if (animate) {
+        LaunchedEffect(Unit) {
+            delay(index * 70L)
+            progress.animateTo(1f, tween(420))
+        }
     }
     Box(
         Modifier.graphicsLayer {
