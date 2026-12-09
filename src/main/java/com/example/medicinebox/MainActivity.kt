@@ -23,6 +23,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -319,6 +320,7 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
     val pendingCount = state.pending.take(state.doseCount).count { it }
 
     val titles = pageTitles()
+    val navFade = remember { androidx.compose.animation.core.Animatable(1f) }
 
     val navItems = listOf(
         NavItem(titles[0], R.drawable.ic_home, badge = pendingCount),
@@ -333,7 +335,7 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
 
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).graphicsLayer { alpha = navFade.value },
                 pageSpacing = 12.dp
             ) { page ->
                 Box(
@@ -374,7 +376,20 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
         FloatingNavBar(
             items = navItems,
             position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
-            onSelect = { i -> scope.launch { pagerState.animateScrollToPage(i) } },
+            onSelect = { i ->
+                scope.launch {
+                    val from = pagerState.currentPage
+                    if (kotlin.math.abs(i - from) <= 1) {
+                        // صفحة جنب الحالية: انزلاق عادي
+                        pagerState.animateScrollToPage(i)
+                    } else {
+                        // قفزة بعيدة: تخفّي سريع وانتقال مباشر عشان ما نعدّيش على الصفحات اللي في النص
+                        navFade.animateTo(0f, tween(90))
+                        pagerState.scrollToPage(i)
+                        navFade.animateTo(1f, tween(160))
+                    }
+                }
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
