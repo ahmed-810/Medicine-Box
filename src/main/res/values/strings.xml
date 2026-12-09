@@ -88,4 +88,21 @@
     <string name="pdf_failed">تعذّر إنشاء الملف</string>
     <string name="connect_permission_blocked">اتمنع إذن البلوتوث. افتح الإعدادات ← الأذونات ← الأجهزة القريبة، وفعّله.</string>
     <string name="action_open_settings">فتح الإعدادات</string>
+    <string name="notif_action_taken">تم</string>
+    <string name="notif_action_snooze">أجّل %1$s دقايق</string>
+    <string name="ch_alert_name">تنبيهات الصندوق</string>
+    <string name="ch_alert_desc">تنبيه لما الصندوق يفصل عن التطبيق</string>
+    <string name="alarm_section">تنبيه الجرعة</string>
+    <string name="alarm_hint">اتحكم في التأجيل وتكرار التنبيه لو الجرعة ما اتاخدتش.</string>
+    <string name="alarm_snooze">مدة التأجيل</string>
+    <string name="alarm_repeat_every">التكرار كل</string>
+    <string name="alarm_repeat_times">عدد مرات التكرار</string>
+    <string name="unit_min">%1$s د</string>
+    <string name="repeat_none">بدون</string>
+    <string name="perm_exact_title">المنبّه الدقيق</string>
+    <string name="perm_on">مفعّل</string>
+    <string name="perm_exact_off">مش مفعّل. التنبيه ممكن يتأخر كام دقيقة.</string>
+    <string name="perm_fullscreen_title">إشعار ملء الشاشة</string>
+    <string name="perm_fullscreen_off">مش مفعّل. هيظهر إشعار عادي على شاشة القفل.</string>
+    <string name="action_enable">تفعيل</string>
 </resources>
