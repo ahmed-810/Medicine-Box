@@ -88,4 +88,21 @@
     <string name="pdf_failed">Could not create the file</string>
     <string name="connect_permission_blocked">Bluetooth permission is blocked. Open Settings > Permissions > Nearby devices and allow it.</string>
     <string name="action_open_settings">Open settings</string>
+    <string name="notif_action_taken">Done</string>
+    <string name="notif_action_snooze">Snooze %1$s min</string>
+    <string name="ch_alert_name">Box alerts</string>
+    <string name="ch_alert_desc">Alert when the box disconnects from the app</string>
+    <string name="alarm_section">Dose alert</string>
+    <string name="alarm_hint">Control snooze and repeat when a dose is not taken.</string>
+    <string name="alarm_snooze">Snooze time</string>
+    <string name="alarm_repeat_every">Repeat every</string>
+    <string name="alarm_repeat_times">Repeat count</string>
+    <string name="unit_min">%1$s min</string>
+    <string name="repeat_none">None</string>
+    <string name="perm_exact_title">Exact alarms</string>
+    <string name="perm_on">Allowed</string>
+    <string name="perm_exact_off">Not allowed. Alerts may be delayed by a few minutes.</string>
+    <string name="perm_fullscreen_title">Full-screen alert</string>
+    <string name="perm_fullscreen_off">Not allowed. A normal notification will show on the lock screen.</string>
+    <string name="action_enable">Enable</string>
 </resources>
