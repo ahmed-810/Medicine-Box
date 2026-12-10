@@ -65,6 +65,9 @@ object DoseAlarms {
         scheduleAll(ctx)
     }
 
+    /** ميعاد الجرعة (0..3) المحفوظ عند الموبايل: ساعة ودقيقة */
+    fun slotTime(ctx: Context, slot: Int): Pair<Int, Int>? = savedSlots(ctx).getOrNull(slot)
+
     private fun savedSlots(ctx: Context): List<Pair<Int, Int>> {
         val s = prefs(ctx).getString(KEY_SLOTS, null).orEmpty()
         if (s.isBlank()) return emptyList()
@@ -79,6 +82,8 @@ object DoseAlarms {
 
     /** يضبط (أو يعيد ضبط) منبّه كل جرعة لأقرب ميعاد جاي. */
     fun scheduleAll(ctx: Context) {
+        FoodAlerts.scheduleAll(ctx)
+
         val slots = savedSlots(ctx)
 
         for (i in 0 until 4) {

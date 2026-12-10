@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -56,7 +59,13 @@ data class Medicine(
     val slot: Int = -1,
     val pillsLeft: Int = 0,
     val perDose: Int = 1,
-    val lowDays: Int = 3
+    val lowDays: Int = 3,
+    // الفرق بالدقايق قبل/بعد الأكل (بيتستخدم لو instruction = 1 أو 2)
+    val foodMin: Int = 30,
+    // 0 = مفيش صورة، غير كده رقم بيتغيّر مع كل صورة جديدة (لتحديث الكاش)
+    val photoRev: Long = 0,
+    // المادة الفعالة (من قاعدة الأدوية لو الاسم اتاخد منها)
+    val ingredient: String = ""
 )
 
 object MedStore {
@@ -86,7 +95,10 @@ object MedStore {
                         slot = o.optInt("slot", -1),
                         pillsLeft = o.optInt("pillsLeft", 0),
                         perDose = o.optInt("perDose", 1).coerceAtLeast(1),
-                        lowDays = o.optInt("lowDays", 3)
+                        lowDays = o.optInt("lowDays", 3),
+                        foodMin = o.optInt("foodMin", 30),
+                        photoRev = o.optLong("photoRev", 0),
+                        ingredient = o.optString("ingredient", "")
                     )
                 )
             }
@@ -101,7 +113,7 @@ object MedStore {
                     .put("id", m.id).put("name", m.name).put("dose", m.dose)
                     .put("instruction", m.instruction).put("slot", m.slot)
                     .put("pillsLeft", m.pillsLeft).put("perDose", m.perDose)
-                    .put("lowDays", m.lowDays)
+                    .put("lowDays", m.lowDays).put("foodMin", m.foodMin).put("photoRev", m.photoRev).put("ingredient", m.ingredient)
             )
         }
         prefs(ctx).edit().putString("list", arr.toString()).apply()
@@ -111,11 +123,14 @@ object MedStore {
         val i = items.indexOfFirst { it.id == m.id }
         if (i >= 0) items[i] = m else items.add(m)
         persist(ctx)
+        FoodAlerts.scheduleAll(ctx)
     }
 
     fun delete(ctx: Context, id: Long) {
         items.removeAll { it.id == id }
         persist(ctx)
+        MedImages.delete(ctx, id)
+        FoodAlerts.scheduleAll(ctx)
     }
 
     /** كل الأدوية المربوطة بخانة (0..3) */
@@ -171,6 +186,142 @@ object MedStore {
     }
 }
 
+// ======================= صور الأدوية (خفيفة) =======================
+
+/**
+ * الصورة بتتصغّر لأقصى طول 512 بكسل وبتتحفظ WebP بجودة 80،
+ * فالصورة الواحدة غالبًا بتبقى أقل من 40 كيلوبايت، والعرض بيستخدم كاش صغير في الذاكرة.
+ */
+object MedImages {
+
+    private const val MAX_SIDE = 512
+    private const val QUALITY = 80
+
+    private val cache = object : android.util.LruCache<String, android.graphics.Bitmap>(24) {}
+
+    private fun dir(ctx: Context) = java.io.File(ctx.filesDir, "med_images").apply { mkdirs() }
+    private fun file(ctx: Context, id: Long) = java.io.File(dir(ctx), "$id.webp")
+
+    /** يقرأ صورة من المعرض: بيصغّرها وهي بتتفك (من غير ما يحمّل الأصلية كاملة) ويعدّل الاتجاه. */
+    fun decode(ctx: Context, uri: android.net.Uri): android.graphics.Bitmap? = runCatching {
+        val resolver = ctx.contentResolver
+
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= MAX_SIDE && bounds.outHeight / (sample * 2) >= MAX_SIDE) sample *= 2
+
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        val raw = resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+            ?: return@runCatching null
+
+        val degrees = runCatching {
+            resolver.openInputStream(uri)?.use {
+                when (android.media.ExifInterface(it).getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL
+                )) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        }.getOrDefault(0f)
+
+        fit(raw, degrees)
+    }.getOrNull()
+
+    fun fit(src: android.graphics.Bitmap, degrees: Float = 0f): android.graphics.Bitmap {
+        val scale = minOf(1f, MAX_SIDE.toFloat() / maxOf(src.width, src.height))
+        val m = android.graphics.Matrix().apply {
+            postScale(scale, scale)
+            if (degrees != 0f) postRotate(degrees)
+        }
+        return android.graphics.Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+    }
+
+    fun save(ctx: Context, id: Long, bmp: android.graphics.Bitmap) {
+        val format = webpFormat()
+
+        java.io.FileOutputStream(file(ctx, id)).use { bmp.compress(format, QUALITY, it) }
+
+        cache.evictAll()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun webpFormat(): android.graphics.Bitmap.CompressFormat =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
+            android.graphics.Bitmap.CompressFormat.WEBP_LOSSY
+        else
+            android.graphics.Bitmap.CompressFormat.WEBP
+
+    fun delete(ctx: Context, id: Long) {
+        file(ctx, id).delete()
+        cache.evictAll()
+    }
+
+    /** للعرض في القوائم: بنفك الصورة بنص الحجم عشان تفضل خفيفة. */
+    fun load(ctx: Context, id: Long, rev: Long): android.graphics.Bitmap? {
+        val key = "$id:$rev"
+        cache.get(key)?.let { return it }
+
+        val f = file(ctx, id)
+        if (!f.exists()) return null
+
+        val bmp = android.graphics.BitmapFactory.decodeFile(
+            f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+        ) ?: return null
+
+        cache.put(key, bmp)
+        return bmp
+    }
+}
+
+/** قراءة النص من صورة علبة الدواء (ML Kit، على الموبايل بدون إنترنت). */
+object BoxReader {
+    suspend fun readText(ctx: Context, uri: android.net.Uri): String =
+        kotlinx.coroutines.suspendCancellableCoroutine { c ->
+            val image = runCatching {
+                com.google.mlkit.vision.common.InputImage.fromFilePath(ctx, uri)
+            }.getOrNull()
+
+            if (image == null) {
+                c.resumeWith(Result.success(""))
+                return@suspendCancellableCoroutine
+            }
+
+            com.google.mlkit.vision.text.TextRecognition
+                .getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS)
+                .process(image)
+                .addOnSuccessListener { c.resumeWith(Result.success(it.text)) }
+                .addOnFailureListener { c.resumeWith(Result.success("")) }
+        }
+}
+
+@Composable
+private fun MedPhoto(m: Medicine, size: Dp) {
+    val k = LocalKhafagy.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+
+    val bmp by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, m.id, m.photoRev) {
+        value = if (m.photoRev == 0L) null
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MedImages.load(ctx, m.id, m.photoRev) }
+    }
+
+    val b = bmp
+    if (b != null) {
+        androidx.compose.foundation.Image(
+            bitmap = b.asImageBitmap(),
+            contentDescription = m.name,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.size(size).clip(RoundedCornerShape(14.dp))
+        )
+    } else {
+        IconBadge(R.drawable.ic_pill, k.accentSoft, k.accent)
+    }
+}
+
 // ======================= شاشة أدويتي =======================
 
 @Composable
@@ -213,6 +364,8 @@ fun MedsScreen(onClose: () -> Unit) {
                     }
                 }
 
+                item { WarningsCard(MedStore.items.toList()) }
+
                 items(MedStore.items.toList(), key = { it.id }) { m ->
                     MedCard(m) { editing = m }
                 }
@@ -241,21 +394,76 @@ fun MedsScreen(onClose: () -> Unit) {
 }
 
 @Composable
+private fun WarningsCard(meds: List<Medicine>) {
+    val k = LocalKhafagy.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+
+    // نحمّل قواعد البيانات ونفحص في الخلفية عشان الشاشة ما تتقلش
+    val result by androidx.compose.runtime.produceState<Pair<List<DrugWarning>, Boolean>?>(null, meds) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val w = Interactions.check(ctx, meds)
+            w to Interactions.available
+        }
+    }
+
+    val (warnings, interactionsOn) = result ?: return
+
+    if (warnings.isEmpty() && interactionsOn) {
+        Text(
+            stringResource(R.string.warn_source) + "\n" + stringResource(R.string.warn_disclaimer),
+            fontSize = 12.sp,
+            color = k.muted
+        )
+        return
+    }
+
+    KCard(container = if (warnings.isEmpty()) null else k.pendingBg) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (warnings.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.warn_title),
+                    fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.text
+                )
+                warnings.forEach { w ->
+                    val line = if (w.kind == 0)
+                        stringResource(R.string.warn_duplicate, w.a, w.b, w.note)
+                    else
+                        stringResource(R.string.warn_interaction, w.a, w.b) +
+                            (if (w.severity.isNotBlank()) " (" + w.severity + ")" else "") +
+                            (if (w.note.isNotBlank()) ": " + w.note else "")
+                    Text(line, fontSize = 13.sp, color = k.ink2)
+                }
+            }
+
+            if (!interactionsOn) {
+                Text(stringResource(R.string.warn_no_db), fontSize = 12.sp, color = k.muted)
+            }
+
+            if (interactionsOn) {
+                Text(stringResource(R.string.warn_source), fontSize = 12.sp, color = k.muted)
+            }
+
+            Text(stringResource(R.string.warn_disclaimer), fontSize = 12.sp, color = k.muted)
+        }
+    }
+}
+
+@Composable
 private fun MedCard(m: Medicine, onClick: () -> Unit) {
     val k = LocalKhafagy.current
 
     KCard(Modifier.clickable { onClick() }) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(R.drawable.ic_pill, k.accentSoft, k.accent)
+                MedPhoto(m, 56.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(m.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = k.text)
                     val sub = listOfNotNull(
                         m.dose.takeIf { it.isNotBlank() },
                         when (m.instruction) {
-                            1 -> stringResource(R.string.instr_before)
-                            2 -> stringResource(R.string.instr_after)
+                            1 -> stringResource(R.string.instr_before_n, m.foodMin.toString())
+                            2 -> stringResource(R.string.instr_after_n, m.foodMin.toString())
                             else -> null
                         }
                     ).joinToString(" • ")
@@ -300,6 +508,72 @@ private fun MedEditDialog(
     var low by remember { mutableStateOf(initial.lowDays.toString()) }
     var instr by remember { mutableStateOf(initial.instruction) }
     var slot by remember { mutableStateOf(initial.slot) }
+    var foodMin by remember { mutableStateOf(initial.foodMin.toString()) }
+    var newPhoto by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var removePhoto by remember { mutableStateOf(false) }
+    var ingredient by remember { mutableStateOf(initial.ingredient) }
+    var suggestions by remember { mutableStateOf<List<DrugHit>>(emptyList()) }
+    var pickedName by remember { mutableStateOf<String?>(initial.name.ifBlank { null }) }
+    var scanning by remember { mutableStateOf(false) }
+    var scanMsg by remember { mutableStateOf<Int?>(null) }
+
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val b = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MedImages.decode(ctx, uri) }
+            if (b != null) { newPhoto = b; removePhoto = false }
+        }
+    }
+
+    // اقتراحات الاسم من قاعدة الأدوية
+    androidx.compose.runtime.LaunchedEffect(name) {
+        if (name == pickedName) { suggestions = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(150)
+        suggestions = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            DrugDb.search(ctx, name)
+        }
+    }
+
+    // قراءة اسم الدواء من صورة العلبة
+    val boxFile = remember { java.io.File(ctx.cacheDir, "ocr").apply { mkdirs() }.resolve("box.jpg") }
+    val boxUri = remember {
+        androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", boxFile)
+    }
+    val scanBox = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.TakePicture()
+    ) { ok ->
+        if (ok) scope.launch {
+            scanning = true
+            scanMsg = null
+            val text = BoxReader.readText(ctx, boxUri)
+            val hits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                DrugDb.matchText(ctx, text)
+            }
+            suggestions = hits
+            pickedName = null
+            scanMsg = if (hits.isEmpty()) R.string.scan_none else R.string.scan_pick
+            // الصورة كمان تتحفظ كصورة للدواء لو مفيش صورة
+            if (newPhoto == null && initial.photoRev == 0L) {
+                newPhoto = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    MedImages.decode(ctx, boxUri)
+                }
+            }
+            scanning = false
+        }
+    }
+
+    val takePhoto = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.TakePicturePreview()
+    ) { b ->
+        if (b != null) scope.launch {
+            newPhoto = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MedImages.fit(b) }
+            removePhoto = false
+        }
+    }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = k.text,
@@ -326,11 +600,86 @@ private fun MedEditDialog(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // الصورة
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val shown = newPhoto
+                    if (shown != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = shown.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(14.dp))
+                        )
+                    } else if (!removePhoto && initial.photoRev != 0L) {
+                        MedPhoto(initial, 72.dp)
+                    } else {
+                        IconBadge(R.drawable.ic_pill, k.accentSoft, k.accent)
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        TextButton(onClick = {
+                            pickPhoto.launch(
+                                androidx.activity.result.PickVisualMediaRequest(
+                                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        }) { Text(stringResource(R.string.photo_gallery), color = k.accent) }
+                        TextButton(onClick = { takePhoto.launch(null) }) {
+                            Text(stringResource(R.string.photo_camera), color = k.accent)
+                        }
+                        if (newPhoto != null || (!removePhoto && initial.photoRev != 0L)) {
+                            TextButton(onClick = { newPhoto = null; removePhoto = true }) {
+                                Text(stringResource(R.string.photo_remove), color = k.muted)
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
-                    value = name, onValueChange = { name = it },
+                    value = name, onValueChange = { name = it; ingredient = "" },
                     label = { Text(stringResource(R.string.f_name)) },
                     singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth()
                 )
+
+                if (suggestions.isNotEmpty()) {
+                    scanMsg?.let { Text(stringResource(it), color = k.muted, fontSize = 12.sp) }
+                    suggestions.forEach { h ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(k.surface2)
+                                .clickable {
+                                    name = h.nameEn
+                                    pickedName = h.nameEn
+                                    ingredient = h.sci
+                                    suggestions = emptyList()
+                                    scanMsg = null
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(h.nameEn, color = k.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            val sub = listOf(h.nameAr, h.sci).filter { it.isNotBlank() }.joinToString(" • ")
+                            if (sub.isNotEmpty()) Text(sub, color = k.muted, fontSize = 12.sp)
+                        }
+                    }
+                } else if (scanMsg != null) {
+                    Text(stringResource(scanMsg!!), color = k.muted, fontSize = 12.sp)
+                }
+
+                if (ingredient.isNotBlank()) {
+                    Text(stringResource(R.string.f_ingredient, ingredient), color = k.ink2, fontSize = 12.sp)
+                }
+
+                TextButton(
+                    enabled = !scanning,
+                    onClick = { scanBox.launch(boxUri) }
+                ) {
+                    Text(
+                        stringResource(if (scanning) R.string.scan_busy else R.string.scan_box),
+                        color = k.accent
+                    )
+                }
                 OutlinedTextField(
                     value = dose, onValueChange = { dose = it },
                     label = { Text(stringResource(R.string.f_dose)) },
@@ -351,6 +700,23 @@ private fun MedEditDialog(
                         )
                     }
                 ) { instr = it }
+
+                if (instr != 0) {
+                    OutlinedTextField(
+                        value = foodMin, onValueChange = { foodMin = it.filter(Char::isDigit).take(3) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (instr == 1) R.string.f_food_before_min else R.string.f_food_after_min
+                                )
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 Text(stringResource(R.string.f_slot), color = k.ink2, fontSize = 13.sp)
                 ChipRow(
@@ -384,8 +750,22 @@ private fun MedEditDialog(
             TextButton(
                 enabled = name.isNotBlank(),
                 onClick = {
+                    val fm = (foodMin.toIntOrNull() ?: 30).coerceIn(1, 240)
+                    var rev = initial.photoRev
+                    newPhoto?.let {
+                        MedImages.save(ctx, initial.id, it)
+                        rev = System.currentTimeMillis()
+                    }
+                    if (removePhoto && newPhoto == null) {
+                        MedImages.delete(ctx, initial.id)
+                        rev = 0L
+                    }
+
                     onSave(
                         initial.copy(
+                            foodMin = fm,
+                            ingredient = ingredient,
+                            photoRev = rev,
                             name = name.trim(),
                             dose = dose.trim(),
                             instruction = instr,

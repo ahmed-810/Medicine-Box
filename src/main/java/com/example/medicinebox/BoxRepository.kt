@@ -646,7 +646,10 @@ object BoxRepository {
                     _state.update { it.copy(message = msg) }
                 }
 
-                if (p[1] == "TAKEN") MedStore.onTaken(app, n.toIntOrNull() ?: 0)
+                if (p[1] == "TAKEN") {
+                    MedStore.onTaken(app, n.toIntOrNull() ?: 0)
+                    FoodAlerts.onTaken(app, n.toIntOrNull() ?: 0)
+                }
 
                 if (p[1] == "TAKEN" || p[1] == "MISSED") client?.send("HISTORY?")
             }
