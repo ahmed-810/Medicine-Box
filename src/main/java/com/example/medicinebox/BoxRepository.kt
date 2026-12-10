@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -233,6 +234,8 @@ class BoxService : Service() {
 
 object BoxRepository {
 
+    private const val MAX_RECONNECT_ATTEMPTS = 20
+
     private lateinit var app: Context
     private var client: MedicineBoxClient? = null
     private var initialized = false
@@ -277,20 +280,7 @@ object BoxRepository {
 
         client = MedicineBoxClient(
             onLine = ::handleLine,
-            onDisconnected = {
-                stopKeepAliveService()
-
-                _state.update {
-                    it.copy(
-                        connected = false,
-                        connecting = false,
-                        loading = false,
-                        message = app.tr(R.string.msg_disconnected)
-                    )
-                }
-
-                Notifier.notifyDisconnected(app)
-            }
+            onDisconnected = { onUnexpectedDisconnect() }
         )
     }
 
@@ -329,45 +319,177 @@ object BoxRepository {
         }.getOrDefault(emptyList())
 
         _state.update { it.copy(devices = list) }
+        tryAutoConnect()
     }
 
     // ---------------- الاتصال ----------------
 
+    // ---------------- حفظ آخر صندوق + إعادة الاتصال التلقائي ----------------
+
+    private fun boxPrefs() = app.getSharedPreferences("khafagy_box", Context.MODE_PRIVATE)
+
+    private fun lastDevice(): PairedDevice? {
+        val p = boxPrefs()
+        val addr = p.getString("last_addr", null) ?: return null
+        return PairedDevice(p.getString("last_name", null) ?: addr, addr)
+    }
+
+    private fun saveLastDevice(d: PairedDevice) {
+        boxPrefs().edit().putString("last_addr", d.address).putString("last_name", d.name)
+            .putBoolean("manual_off", false).apply()
+    }
+
+    private fun manualOff() = boxPrefs().getBoolean("manual_off", false)
+
+    /** بعد كام دقيقة من الفصل نبعت إشعار "الصندوق فصل" */
+    fun alertAfterMinutes(ctx: Context): Int =
+        ctx.getSharedPreferences("khafagy_box", Context.MODE_PRIVATE).getInt("alert_min", 3)
+
+    fun setAlertAfterMinutes(ctx: Context, v: Int) {
+        ctx.getSharedPreferences("khafagy_box", Context.MODE_PRIVATE).edit().putInt("alert_min", v).apply()
+    }
+
+    private fun hasConnectPermission() =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private var reconnectJob: Job? = null
+    private var alertJob: Job? = null
+
+    private fun cancelReconnect() {
+        reconnectJob?.cancel()
+        alertJob?.cancel()
+        reconnectJob = null
+        alertJob = null
+        _state.update { it.copy(reconnecting = false, reconnectAttempt = 0) }
+    }
+
+    /** محاولة اتصال واحدة. بترجّع true لو نجحت. */
     @SuppressLint("MissingPermission")
+    private suspend fun attemptConnect(device: PairedDevice): Boolean {
+        val c = client ?: return false
+        val bt = adapter() ?: return false
+        if (!bt.isEnabled || !hasConnectPermission()) return false
+
+        val btDevice = runCatching { bt.getRemoteDevice(device.address) }.getOrNull() ?: return false
+
+        var ok = false
+        c.connect(btDevice).onSuccess {
+            ok = true
+            reconnectJob?.cancel()
+            alertJob?.cancel()
+            reconnectJob = null
+            alertJob = null
+            Notifier.clearDisconnected(app)
+            startKeepAliveService()
+
+            _state.update { s ->
+                s.copy(
+                    connected = true,
+                    connecting = false,
+                    reconnecting = false,
+                    reconnectAttempt = 0,
+                    deviceName = device.name
+                )
+            }
+
+            beginLoading()
+            c.send("STATUS?")
+            c.send("HISTORY?")
+        }
+        return ok
+    }
+
+    /** بيحاول يرجع يتصل بتأخير متزايد (3 ثواني، 6، 12... لحد دقيقة)، وبيبعت إشعار لو الفصل طوّل. */
+    private fun startReconnect(firstDelayMs: Long) {
+        val device = lastDevice() ?: return
+        if (reconnectJob?.isActive == true) return
+
+        _state.update { it.copy(reconnecting = true, reconnectAttempt = 0, deviceName = device.name) }
+        startKeepAliveService()
+
+        alertJob?.cancel()
+        alertJob = scope.launch {
+            delay(alertAfterMinutes(app) * 60_000L)
+            if (!_state.value.connected) Notifier.notifyDisconnected(app)
+        }
+
+        reconnectJob = scope.launch {
+            var attempt = 0
+            var wait = firstDelayMs
+
+            while (isActive && attempt < MAX_RECONNECT_ATTEMPTS) {
+                if (wait > 0) delay(wait)
+                attempt++
+                _state.update { it.copy(reconnectAttempt = attempt) }
+
+                if (attemptConnect(device)) return@launch
+
+                wait = minOf(3_000L shl (attempt - 1).coerceAtMost(5), 60_000L)
+            }
+
+            // استسلمنا: نوقف المحاولات ونبلّغ المستخدم
+            _state.update { it.copy(reconnecting = false, reconnectAttempt = 0) }
+            alertJob?.cancel()
+            stopKeepAliveService()
+            Notifier.notifyDisconnected(app)
+        }
+    }
+
+    private fun onUnexpectedDisconnect() {
+        loadingJob?.cancel()
+
+        _state.update {
+            it.copy(connected = false, connecting = false, loading = false)
+        }
+
+        if (manualOff() || lastDevice() == null) {
+            stopKeepAliveService()
+            _state.update { it.copy(message = app.tr(R.string.msg_disconnected)) }
+            Notifier.notifyDisconnected(app)
+        } else {
+            startReconnect(firstDelayMs = 3_000L)
+        }
+    }
+
+    /** بيتنادى لما التطبيق يفتح وإذن البلوتوث موجود: يرجع يتصل بآخر صندوق لوحده. */
+    fun tryAutoConnect() {
+        if (!initialized) return
+        val s = _state.value
+        if (s.connected || s.connecting || s.reconnecting) return
+        if (manualOff() || !hasConnectPermission()) return
+        if (lastDevice() == null) return
+
+        startReconnect(firstDelayMs = 0L)
+    }
+
+    // ---------------- الاتصال ----------------
+
     fun connect(device: PairedDevice) {
-        val c = client ?: return
-        val btDevice = adapter()?.getRemoteDevice(device.address) ?: return
+        saveLastDevice(device)
+        cancelReconnect()
 
         _state.update { it.copy(connecting = true) }
 
         scope.launch {
-            c.connect(btDevice)
-                .onSuccess {
-                    Notifier.clearDisconnected(app)
-                    startKeepAliveService()
-
-                    _state.update { s ->
-                        s.copy(connected = true, connecting = false, deviceName = device.name)
-                    }
-
-                    beginLoading()
-                    c.send("STATUS?")
-                    c.send("HISTORY?")
+            if (!attemptConnect(device)) {
+                _state.update { s ->
+                    s.copy(
+                        connecting = false,
+                        message = app.tr(R.string.msg_connect_failed)
+                    )
                 }
-                .onFailure {
-                    _state.update { s ->
-                        s.copy(
-                            connecting = false,
-                            message = app.tr(R.string.msg_connect_failed)
-                        )
-                    }
-                }
+            }
         }
     }
 
     fun disconnect() {
+        boxPrefs().edit().putBoolean("manual_off", true).apply()
+        cancelReconnect()
         client?.close()
         stopKeepAliveService()
+        Notifier.clearDisconnected(app)
         loadingJob?.cancel()
         _state.update { it.copy(connected = false, connecting = false, loading = false) }
     }

@@ -18,6 +18,9 @@ data class PairedDevice(val name: String, val address: String)
 data class UiState(
     val connected: Boolean = false,
     val connecting: Boolean = false,
+    // true وقت ما التطبيق بيحاول يرجع يتصل لوحده بعد انقطاع
+    val reconnecting: Boolean = false,
+    val reconnectAttempt: Int = 0,
     // true وقت تحميل بيانات من الصندوق (أول فتح أو تحديث السجل)، وبيظهر شاشة اللوجو
     val loading: Boolean = false,
     val deviceName: String? = null,

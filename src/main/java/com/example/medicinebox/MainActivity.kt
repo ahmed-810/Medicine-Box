@@ -587,12 +587,18 @@ fun HomeScreen(
                         Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(if (state.connected) k.gold else k.muted)
+                            .background(if (state.connected) k.gold else if (state.reconnecting) k.accent else k.muted)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (state.connected) {
                             stringResource(R.string.status_connected, state.deviceName ?: "")
+                        } else if (state.reconnecting) {
+                            stringResource(
+                                R.string.status_reconnecting,
+                                state.deviceName ?: "",
+                                state.reconnectAttempt.coerceAtLeast(1).toString()
+                            )
                         } else {
                             stringResource(R.string.status_disconnected)
                         },
@@ -1421,6 +1427,25 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
         
  }
 }
+
+        item {
+            Staggered(4, stag) {
+                var altMin by remember { mutableIntStateOf(BoxRepository.alertAfterMinutes(context)) }
+                KCard {
+                    Column(Modifier.padding(14.dp)) {
+                        ChoiceRow(
+                            title = stringResource(R.string.alert_disc_after),
+                            options = listOf(1, 3, 5, 10),
+                            selected = altMin,
+                            label = { stringResource(R.string.unit_min, it.toString()) }
+                        ) {
+                            altMin = it
+                            BoxRepository.setAlertAfterMinutes(context, it)
+                        }
+                    }
+                }
+            }
+        }
 
         // إذن المنبّه الدقيق (أندرويد 12+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
