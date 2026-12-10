@@ -162,5 +162,10 @@
     <string name="warn_interaction">%1$s مع %2$s ممكن يكون بينهم تداخل</string>
     <string name="warn_no_db">فحص التداخلات بين الأدوية غير مفعّل لسه (مفيش قاعدة بيانات تداخلات). بنفحص تكرار المادة الفعالة بس.</string>
     <string name="warn_disclaimer">ده تنبيه مساعد مش بديل لاستشارة الطبيب أو الصيدلي، وغياب التحذير مش معناه إن الأدوية آمنة مع بعض.</string>
-    <string name="warn_source">مصدر بيانات التداخلات: DDInter 2.0 (رخصة CC BY-NC-SA 4.0). البيانات غير مكتملة وقد تحتوي أخطاء.</string>
+    <string name="warn_source">مصدر بيانات التداخلات: ملف تداخلات خارجي. البيانات غير مكتملة وقد تحتوي أخطاء.</string>
+    <string name="act_gallery">المعرض</string>
+    <string name="act_camera">الكاميرا</string>
+    <string name="act_scan">قراءة العلبة</string>
+    <string name="perm_camera_needed">الكاميرا محتاجة إذن. اضغط لفتح الإعدادات.</string>
+    <string name="f_stock">المخزون</string>
 </resources>
