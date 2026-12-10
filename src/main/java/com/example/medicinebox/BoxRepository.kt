@@ -42,6 +42,8 @@ object Notifier {
 
     const val SERVICE_NOTIFICATION_ID = 1
     private const val DISCONNECTED_NOTIFICATION_ID = 2
+    const val TAMPER_NOTIFICATION_ID = 3101
+    const val BATTERY_NOTIFICATION_ID = 3102
     private const val DOSE_NOTIFICATION_BASE = 100
 
     fun createChannels(ctx: Context) {
@@ -190,6 +192,22 @@ object Notifier {
         NotificationManagerCompat.from(ctx).notify(DISCONNECTED_NOTIFICATION_ID, notification)
     }
 
+    @SuppressLint("MissingPermission")
+    fun notifyAlert(ctx: Context, id: Int, title: String, text: String) {
+        if (!canNotify(ctx)) return
+
+        val notification = NotificationCompat.Builder(ctx, CHANNEL_ALERT)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent(ctx))
+            .build()
+
+        NotificationManagerCompat.from(ctx).notify(id, notification)
+    }
+
     fun clearDisconnected(ctx: Context) {
         NotificationManagerCompat.from(ctx).cancel(DISCONNECTED_NOTIFICATION_ID)
     }
@@ -246,6 +264,7 @@ object BoxRepository {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private val historyBuffer = mutableListOf<HistoryItem>()
+    private var batteryLowNotified = false
 
     /** للمنبّهات اللي بتشتغل من برّه التطبيق (ممكن العملية تكون لسه ما بدأتش). */
     fun isConnectedNow(): Boolean = initialized && _state.value.connected
@@ -277,6 +296,19 @@ object BoxRepository {
 
         app = context.applicationContext
         Notifier.createChannels(app)
+
+        // لما البلوتوث يتفتح تاني نرجع نتصل بآخر صندوق لوحدنا
+        runCatching {
+            app.registerReceiver(
+                object : android.content.BroadcastReceiver() {
+                    override fun onReceive(c: Context, i: Intent) {
+                        val st = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)
+                        if (st == BluetoothAdapter.STATE_ON) tryAutoConnect()
+                    }
+                },
+                android.content.IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+            )
+        }
 
         client = MedicineBoxClient(
             onLine = ::handleLine,
@@ -421,6 +453,14 @@ object BoxRepository {
 
             while (isActive && attempt < MAX_RECONNECT_ATTEMPTS) {
                 if (wait > 0) delay(wait)
+
+                // البلوتوث مقفول: مفيش فايدة من المحاولة. نوقف ونستنى لما يتفتح (بنسمع لده تحت).
+                if (adapter()?.isEnabled == false) {
+                    _state.update { it.copy(reconnecting = false, reconnectAttempt = 0) }
+                    stopKeepAliveService()
+                    return@launch
+                }
+
                 attempt++
                 _state.update { it.copy(reconnectAttempt = attempt) }
 
@@ -593,6 +633,12 @@ object BoxRepository {
                     "DUE" -> app.tr(R.string.ev_due, n)
                     "TAKEN" -> app.tr(R.string.ev_taken, n)
                     "MISSED" -> app.tr(R.string.ev_missed, n)
+                    "TAMPER" -> {
+                        val t = app.tr(R.string.ev_tamper, n)
+                        Notifier.notifyAlert(app, Notifier.TAMPER_NOTIFICATION_ID, app.tr(R.string.notif_tamper_title), t)
+                        t
+                    }
+                    "EARLY" -> app.tr(R.string.ev_early, n)
                     else -> null
                 }
 
@@ -600,7 +646,29 @@ object BoxRepository {
                     _state.update { it.copy(message = msg) }
                 }
 
-                if (p[1] != "DUE") client?.send("HISTORY?")
+                if (p[1] == "TAKEN") MedStore.onTaken(app, n.toIntOrNull() ?: 0)
+
+                if (p[1] == "TAKEN" || p[1] == "MISSED") client?.send("HISTORY?")
+            }
+
+            // BATTERY,percent,millivolts (الصندوق بيبعتها لو فيه حساس بطارية)
+            "BATTERY" -> {
+                val pct = p.getOrNull(1)?.trim()?.toIntOrNull() ?: return
+                val low = pct <= 20
+
+                if (low && !batteryLowNotified) {
+                    batteryLowNotified = true
+                    Notifier.notifyAlert(
+                        app,
+                        Notifier.BATTERY_NOTIFICATION_ID,
+                        app.tr(R.string.notif_batt_title),
+                        app.tr(R.string.notif_batt_text, pct.toString())
+                    )
+                } else if (pct >= 30) {
+                    batteryLowNotified = false
+                }
+
+                _state.update { it.copy(batteryPercent = pct) }
             }
 
             "HISTORY_BEGIN" -> historyBuffer.clear()

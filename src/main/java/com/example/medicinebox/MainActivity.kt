@@ -321,6 +321,7 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
     val pendingCount = state.pending.take(state.doseCount).count { it }
 
     val titles = pageTitles()
+    var showMeds by rememberSaveable { mutableStateOf(false) }
     val navFade = remember { androidx.compose.animation.core.Animatable(1f) }
 
     val navItems = listOf(
@@ -354,7 +355,7 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
                         }
                 ) {
                     when (page) {
-                        0 -> HomeScreen(state, hasPermission, blocked, { requestPermission() }, vm, bottomPad)
+                        0 -> HomeScreen(state, hasPermission, blocked, { requestPermission() }, vm, bottomPad, { showMeds = true })
                         1 -> ScheduleScreen(state, vm, bottomPad)
                         2 -> HistoryScreen(state, vm, bottomPad)
                         else -> SettingsScreen(bottomPad, resumeTick)
@@ -404,6 +405,10 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
                 .navigationBarsPadding()
                 .padding(bottom = 88.dp)
         )
+
+        if (showMeds) {
+            MedsScreen(onClose = { showMeds = false })
+        }
 
         // شاشة اللوجو: بتظهر وقت الاتصال وتحميل بيانات الصندوق
         LoaderHost(loading = state.connecting || state.loading)
@@ -459,7 +464,7 @@ fun AppHeader(page: Int, titles: List<String>) {
 // ======================= عناصر مشتركة =======================
 
 @Composable
-private fun KCard(
+fun KCard(
     modifier: Modifier = Modifier,
     container: Color? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -476,7 +481,7 @@ private fun KCard(
 }
 
 @Composable
-private fun KIcon(res: Int, tint: Color, size: Dp = 20.dp) {
+fun KIcon(res: Int, tint: Color, size: Dp = 20.dp) {
     Icon(
         painter = painterResource(res),
         contentDescription = null,
@@ -486,7 +491,7 @@ private fun KIcon(res: Int, tint: Color, size: Dp = 20.dp) {
 }
 
 @Composable
-private fun IconBadge(res: Int, background: Color, tint: Color) {
+fun IconBadge(res: Int, background: Color, tint: Color) {
     Box(
         Modifier.size(44.dp).clip(CircleShape).background(background),
         contentAlignment = Alignment.Center
@@ -496,7 +501,7 @@ private fun IconBadge(res: Int, background: Color, tint: Color) {
 }
 
 @Composable
-private fun PrimaryButton(
+fun PrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -565,7 +570,8 @@ fun HomeScreen(
     permissionBlocked: Boolean,
     onRequestPermission: () -> Unit,
     vm: MainViewModel,
-    bottomPad: Dp
+    bottomPad: Dp,
+    onOpenMeds: () -> Unit = {}
 ) {
     val k = LocalKhafagy.current
 
@@ -592,7 +598,8 @@ fun HomeScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (state.connected) {
-                            stringResource(R.string.status_connected, state.deviceName ?: "")
+                            stringResource(R.string.status_connected, state.deviceName ?: "") +
+                                (state.batteryPercent?.let { "  •  " + stringResource(R.string.status_battery, it.toString()) } ?: "")
                         } else if (state.reconnecting) {
                             stringResource(
                                 R.string.status_reconnecting,
@@ -615,6 +622,33 @@ fun HomeScreen(
             }
         }
 }
+
+        item {
+            Staggered(1, stag) {
+                KCard(Modifier.clickable { onOpenMeds() }) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconBadge(R.drawable.ic_pill, k.accentSoft, k.accent)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.meds_title),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = k.text
+                            )
+                            Text(
+                                stringResource(R.string.meds_count, MedStore.items.size.toString()),
+                                fontSize = 13.sp,
+                                color = k.muted
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         if (!state.connected) {
             item {
@@ -731,6 +765,7 @@ fun ConnectCard(
 
 @Composable
 fun DoseCard(index: Int, slot: DoseSlot, pending: Boolean, onConfirm: () -> Unit) {
+    val medNames = MedStore.namesForSlot(index)
     val k = LocalKhafagy.current
 
     KCard(container = if (pending) k.pendingBg else k.surface) {
@@ -754,6 +789,9 @@ fun DoseCard(index: Int, slot: DoseSlot, pending: Boolean, onConfirm: () -> Unit
                         fontWeight = FontWeight.SemiBold,
                         color = k.text
                     )
+                    if (medNames.isNotEmpty()) {
+                        Text(medNames, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = k.ink2)
+                    }
                     Text(
                         stringResource(
                             if (pending) R.string.dose_pending else R.string.dose_none_pending

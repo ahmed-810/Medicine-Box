@@ -32,6 +32,8 @@ data class UiState(
     ),
     val history: List<HistoryItem> = emptyList(),
     val boxTime: String? = null,
+    // نسبة بطارية الصندوق (null لو الصندوق مبيبعتهاش)
+    val batteryPercent: Int? = null,
     val message: String? = null
 )
 
@@ -43,6 +45,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         BoxRepository.init(app)
+        MedStore.init(app)
     }
 
     val state: StateFlow<UiState> = BoxRepository.state
