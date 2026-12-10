@@ -1,11 +1,15 @@
 
 #include <Wire.h>
+#include <Servo.h>
 #include <LiquidCrystal_I2C.h>
 #include <EEPROM.h>
 #include <string.h>
 #include <stdio.h>
+#include <math.h>
 #include <ThreeWire.h>
 #include <RtcDS1302.h>
+#include <HX711.h>
+#include <DFRobotDFPlayerMini.h>
 
 // ==================================================
 // MEDICINE BOX
@@ -14,17 +18,50 @@
 
 #define BT Serial1
 
-// Link to the Arduino Uno that drives the servos
-// Mega TX2 (pin 16) -> Uno RX (pin 0), common GND
-#define SERVO_LINK Serial2
-
 const unsigned long BT_BAUD = 9600;
 const unsigned long BT_STATUS_INTERVAL_MS = 2000;
 
 ThreeWire rtcWire(22, 23, 24);
 RtcDS1302<ThreeWire> rtc(rtcWire);
 
+
 LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// MP3-TF-16P / DFPlayer Mini on Mega Serial3:
+// Mega TX3 (D14) -> 1k resistor -> MP3 RX
+// Mega RX3 (D15) <- MP3 TX, and GND must be common.
+DFRobotDFPlayerMini mp3;
+bool audioReady = false;
+
+// Audio files must be placed in the microSD card folder /MP3
+// using the exact numbered names listed in the instructions.
+const byte AUDIO_STARTUP = 1;
+const byte AUDIO_DOSE_DUE = 2;
+const byte AUDIO_DOSE_TAKEN = 3;
+const byte AUDIO_DOSE_MISSED = 4;
+
+struct AudioEvent {
+  byte type;
+  byte doseIndex;
+  unsigned long startAt;
+};
+
+const byte AUDIO_QUEUE_SIZE = 12;
+AudioEvent audioQueue[AUDIO_QUEUE_SIZE];
+byte audioQueueHead = 0;
+byte audioQueueTail = 0;
+byte audioQueueCount = 0;
+
+bool audioSequenceActive = false;
+bool audioTrackActive = false;
+bool audioGapActive = false;
+byte audioCurrentType = 0;
+byte audioCurrentDose = 0;
+byte audioStage = 0;
+unsigned long audioTrackStartedAt = 0;
+unsigned long audioGapStartedAt = 0;
+const unsigned long AUDIO_GAP_MS = 500;
+const unsigned long AUDIO_TRACK_FAILSAFE_MS = 60000;
 
 // Pins
 const byte BUTTON_PINS[4] = {2, 4, 7, 8};
@@ -34,18 +71,59 @@ const byte BUZZER_PIN = 10;
 const byte STATUS_LED_PINS[2] = {11, 13};
 const byte SETTINGS_BUTTON_PIN = 12;
 
+// Servos are driven directly by the Mega (no Uno)
+const byte SERVO_PINS[4] = {3, 5, 6, 9};
+
 const byte CLOSED_ANGLE = 0;
 const byte OPEN_ANGLE = 130;
+
+Servo servos[4];
+
+// Four independent load-cell channels (one per drawer).
+// Requires the bogde/HX711 Arduino library.
+const byte HX711_DOUT_PINS[4] = {25, 27, 29, 31};
+const byte HX711_SCK_PINS[4]  = {26, 28, 30, 32};
+HX711 scales[4];
+bool scaleReady[4] = {false, false, false, false};
+bool scaleCalibrated[4] = {false, false, false, false};
+float scaleFactor[4] = {1.0, 1.0, 1.0, 1.0};
+long scaleOffset[4] = {0, 0, 0, 0};
+float weightBeforeOpen[4] = {0, 0, 0, 0};
+bool weightBeforeValid[4] = {false, false, false, false};
+const float DEFAULT_WEIGHT_THRESHOLD_G = 5.0;
+float weightThresholdG = DEFAULT_WEIGHT_THRESHOLD_G;
+
+// ==================================================
+// BATTERY (optional) - reported to the app as BATTERY,percent,millivolts
+// Set BATTERY_PIN to an analog pin (e.g. A4) once a battery is wired
+// through a voltage divider. -1 = no battery sensor, nothing is sent.
+// ==================================================
+const int BATTERY_PIN = -1;
+const float BATTERY_DIVIDER_RATIO = 2.0;   // (R1+R2)/R2, e.g. 2.0 for two equal resistors
+const float BATTERY_EMPTY_V = 3.3;         // 0 %
+const float BATTERY_FULL_V = 4.2;          // 100 %
+const unsigned long BATTERY_INTERVAL_MS = 60000UL;
+unsigned long lastBatterySend = 0;
+
+// ==================================================
+// UNEXPECTED REMOVAL (medicine taken out when no dose is due)
+// Uses the load cells: a drop of at least the weight threshold in a
+// drawer that is not pending sends EVENT,TAMPER,n to the app.
+// ==================================================
+const unsigned long TAMPER_CHECK_INTERVAL_MS = 3000;
+float idleWeight[4] = {0, 0, 0, 0};
+bool idleWeightValid[4] = {false, false, false, false};
+byte tamperNext = 0;
+unsigned long lastTamperCheck = 0;
 
 // Timing
 const unsigned long DEBOUNCE_MS = 40;
 const unsigned long MESSAGE_INTERVAL_MS = 10000;
 const unsigned long MESSAGE_DURATION_MS = 1000;
 const unsigned long BUZZER_INTERVAL_MS = 350;
-const unsigned long SERVO_SYNC_INTERVAL_MS = 3000;
 
 const uint32_t MISSED_AFTER_SECONDS =
-    24UL * 60UL * 60UL;
+    1UL * 60UL * 60UL;
 
 // ==================================================
 // DOSE SETTINGS
@@ -62,6 +140,12 @@ bool pending[4] = {false, false, false, false};
 bool servoOpen[4] = {false, false, false, false};
 
 uint32_t dueEpoch[4] = {0, 0, 0, 0};
+bool missedLogged[4] = {false, false, false, false};
+
+// Servo signal is detached after each movement completes.
+const unsigned long SERVO_MOVE_TIME_MS = 700;
+unsigned long servoDetachAt[4] = {0, 0, 0, 0};
+bool servoDetachPending[4] = {false, false, false, false};
 
 int lastTriggerDay[4] = {-1, -1, -1, -1};
 int lastTriggerMonth[4] = {-1, -1, -1, -1};
@@ -87,6 +171,23 @@ const byte LOG_RECORD_SIZE = 8;
 
 const byte EVENT_TAKEN = 1;
 const byte EVENT_MISSED = 2;
+
+// Persistent pending-dose records start after the 40-entry event log.
+// Each dose uses: pending marker, missed marker, dueEpoch (4 bytes).
+const int PENDING_EEPROM_ADDR =
+    LOG_START_ADDR + LOG_CAPACITY * LOG_RECORD_SIZE;
+const byte PENDING_MAGIC = 0xC3;
+const byte PENDING_MAGIC_INV = 0x3C;
+const byte PENDING_RECORD_SIZE = 6;
+
+// Weight-sensor EEPROM area (does not overlap settings, event log,
+// or persistent pending-dose records).
+const int WEIGHT_CAL_MAGIC_ADDR = 368;
+const byte WEIGHT_CAL_MAGIC = 0xD4;
+const int WEIGHT_CAL_STATUS_ADDR = 369; // one bit per calibrated sensor
+const int WEIGHT_CAL_START_ADDR = 370; // 8 bytes per sensor: float factor + long offset
+const int WEIGHT_BASELINE_START_ADDR = 402; // 5 bytes per dose: float + valid marker
+const int WEIGHT_THRESHOLD_ADDR = 422; // float
 
 // ==================================================
 // BUTTONS
@@ -118,7 +219,6 @@ byte lastDisplayMode = 255;
 // ==================================================
 
 unsigned long lastBuzzerToggle = 0;
-unsigned long lastServoSync = 0;
 bool buzzerState = false;
 
 // ==================================================
@@ -235,6 +335,102 @@ RtcDateTime epochToRtcDateTime(uint32_t epoch) {
 }
 
 // ==================================================
+// PERSISTENT PENDING DOSES AND WEIGHT SENSOR DATA
+// ==================================================
+
+void savePendingDoseState(byte i) {
+  if (i >= 4) return;
+  int a = PENDING_EEPROM_ADDR + (int)i * PENDING_RECORD_SIZE;
+  EEPROM.update(a, pending[i] ? 0xA5 : 0x00);
+  EEPROM.update(a + 1, missedLogged[i] ? 0x5A : 0x00);
+  EEPROM.update(a + 2, (byte)(dueEpoch[i] & 0xFF));
+  EEPROM.update(a + 3, (byte)((dueEpoch[i] >> 8) & 0xFF));
+  EEPROM.update(a + 4, (byte)((dueEpoch[i] >> 16) & 0xFF));
+  EEPROM.update(a + 5, (byte)((dueEpoch[i] >> 24) & 0xFF));
+}
+
+void loadPendingDoseStates() {
+  for (byte i = 0; i < 4; i++) {
+    int a = PENDING_EEPROM_ADDR + (int)i * PENDING_RECORD_SIZE;
+    pending[i] = EEPROM.read(a) == 0xA5;
+    missedLogged[i] = pending[i] && EEPROM.read(a + 1) == 0x5A;
+    dueEpoch[i] = (uint32_t)EEPROM.read(a + 2)
+                | ((uint32_t)EEPROM.read(a + 3) << 8)
+                | ((uint32_t)EEPROM.read(a + 4) << 16)
+                | ((uint32_t)EEPROM.read(a + 5) << 24);
+    if (!pending[i]) {
+      missedLogged[i] = false;
+      dueEpoch[i] = 0;
+    }
+  }
+}
+
+void saveWeightCalibration(byte i) {
+  if (i >= 4) return;
+  EEPROM.update(WEIGHT_CAL_MAGIC_ADDR, WEIGHT_CAL_MAGIC);
+  int a = WEIGHT_CAL_START_ADDR + (int)i * 8;
+  EEPROM.put(a, scaleFactor[i]);
+  EEPROM.put(a + 4, scaleOffset[i]);
+  byte mask = EEPROM.read(WEIGHT_CAL_STATUS_ADDR);
+  if (scaleCalibrated[i]) mask |= (1 << i);
+  else mask &= ~(1 << i);
+  EEPROM.update(WEIGHT_CAL_STATUS_ADDR, mask);
+}
+
+void loadWeightSettings() {
+  bool valid = EEPROM.read(WEIGHT_CAL_MAGIC_ADDR) == WEIGHT_CAL_MAGIC;
+  byte calibratedMask = valid ? EEPROM.read(WEIGHT_CAL_STATUS_ADDR) : 0;
+  for (byte i = 0; i < 4; i++) {
+    int a = WEIGHT_CAL_START_ADDR + (int)i * 8;
+    if (valid) {
+      EEPROM.get(a, scaleFactor[i]);
+      EEPROM.get(a + 4, scaleOffset[i]);
+      scaleCalibrated[i] = ((calibratedMask & (1 << i)) != 0) &&
+          isfinite(scaleFactor[i]) && fabs(scaleFactor[i]) > 0.000001f;
+    } else {
+      scaleFactor[i] = 1.0f;
+      scaleOffset[i] = 0;
+      scaleCalibrated[i] = false;
+    }
+    int b = WEIGHT_BASELINE_START_ADDR + (int)i * 5;
+    EEPROM.get(b, weightBeforeOpen[i]);
+    weightBeforeValid[i] = EEPROM.read(b + 4) == 0xA5 && isfinite(weightBeforeOpen[i]);
+  }
+  EEPROM.get(WEIGHT_THRESHOLD_ADDR, weightThresholdG);
+  if (!isfinite(weightThresholdG) || weightThresholdG < 0.1f || weightThresholdG > 100.0f) {
+    weightThresholdG = DEFAULT_WEIGHT_THRESHOLD_G;
+  }
+}
+
+void saveWeightBaseline(byte i) {
+  if (i >= 4) return;
+  int a = WEIGHT_BASELINE_START_ADDR + (int)i * 5;
+  EEPROM.put(a, weightBeforeOpen[i]);
+  EEPROM.update(a + 4, weightBeforeValid[i] ? 0xA5 : 0x00);
+}
+
+bool readWeightGrams(byte i, float &grams) {
+  if (i >= 4 || !scaleReady[i] || !scaleCalibrated[i]) return false;
+  if (!scales[i].wait_ready_timeout(1200)) return false;
+  grams = scales[i].get_units(5);
+  return isfinite(grams);
+}
+
+void initializeWeightSensors() {
+  loadWeightSettings();
+  for (byte i = 0; i < 4; i++) {
+    scales[i].begin(HX711_DOUT_PINS[i], HX711_SCK_PINS[i]);
+    if (!scales[i].wait_ready_timeout(1500)) {
+      scaleReady[i] = false;
+      continue;
+    }
+    scaleReady[i] = true;
+    scales[i].set_scale(scaleFactor[i]);
+    scales[i].set_offset(scaleOffset[i]);
+  }
+}
+
+// ==================================================
 // SET THE BOX CLOCK (from the app)
 // ==================================================
 
@@ -253,14 +449,16 @@ void setRtcClock(
     rtc.SetIsRunning(true);
   }
 
-  // The clock jumped: restart the 24h "missed" timer
-  // of any pending dose so it is not marked missed
-  // (or never marked) because of the jump.
-
+  // A manual clock change resets the elapsed-time baseline only
+  // for pending doses that have not already been logged as missed.
+  // This prevents a clock correction from creating a duplicate miss.
   uint32_t nowEpoch = rtcEpoch();
 
   for (byte i = 0; i < 4; i++) {
-    if (pending[i]) dueEpoch[i] = nowEpoch;
+    if (pending[i] && !missedLogged[i]) {
+      dueEpoch[i] = nowEpoch;
+      savePendingDoseState(i);
+    }
   }
 
   displayNeedsUpdate = true;
@@ -439,55 +637,84 @@ void sendHistory() {
       ? nowEpoch - 7UL * 86400UL
       : 0;
 
-  BT.println(F("HISTORY_BEGIN"));
+  uint32_t epochs[LOG_CAPACITY];
+  byte doses[LOG_CAPACITY];
+  byte types[LOG_CAPACITY];
+  byte count = 0;
 
+  // Read valid records first.
   for (byte s = 0; s < LOG_CAPACITY; s++) {
-
     uint32_t ep;
     byte doseNo;
     byte eventType;
 
     if (readLogEvent(s, ep, doseNo, eventType) &&
         ep >= weekAgo && ep <= nowEpoch) {
-
-      RtcDateTime dt = epochToRtcDateTime(ep);
-
-      BT.print(F("HISTORY,"));
-      BT.print(doseNo);
-      BT.print(',');
-
-      BT.print(
-        eventType == EVENT_TAKEN
-        ? F("TAKEN") : F("MISSED")
-      );
-
-      BT.print(',');
-
-      BT.print(dt.Year());
-      BT.print('-');
-
-      if (dt.Month() < 10) BT.print('0');
-      BT.print(dt.Month());
-
-      BT.print('-');
-
-      if (dt.Day() < 10) BT.print('0');
-      BT.print(dt.Day());
-
-      BT.print(',');
-
-      if (dt.Hour() < 10) BT.print('0');
-      BT.print(dt.Hour());
-
-      BT.print(':');
-
-      if (dt.Minute() < 10) BT.print('0');
-      BT.print(dt.Minute());
-
-      BT.print(',');
-
-      BT.println((unsigned long)ep);
+      epochs[count] = ep;
+      doses[count] = doseNo;
+      types[count] = eventType;
+      count++;
     }
+  }
+
+  // Sort oldest-to-newest by timestamp.
+  for (byte i = 1; i < count; i++) {
+    uint32_t keyEpoch = epochs[i];
+    byte keyDose = doses[i];
+    byte keyType = types[i];
+    int j = (int)i - 1;
+
+    while (j >= 0 && epochs[j] > keyEpoch) {
+      epochs[j + 1] = epochs[j];
+      doses[j + 1] = doses[j];
+      types[j + 1] = types[j];
+      j--;
+    }
+
+    epochs[j + 1] = keyEpoch;
+    doses[j + 1] = keyDose;
+    types[j + 1] = keyType;
+  }
+
+  BT.println(F("HISTORY_BEGIN"));
+
+  for (byte i = 0; i < count; i++) {
+    RtcDateTime dt = epochToRtcDateTime(epochs[i]);
+
+    BT.print(F("HISTORY,"));
+    BT.print(doses[i]);
+    BT.print(',');
+
+    BT.print(
+      types[i] == EVENT_TAKEN
+      ? F("TAKEN") : F("MISSED")
+    );
+
+    BT.print(',');
+
+    BT.print(dt.Year());
+    BT.print('-');
+
+    if (dt.Month() < 10) BT.print('0');
+    BT.print(dt.Month());
+
+    BT.print('-');
+
+    if (dt.Day() < 10) BT.print('0');
+    BT.print(dt.Day());
+
+    BT.print(',');
+
+    if (dt.Hour() < 10) BT.print('0');
+    BT.print(dt.Hour());
+
+    BT.print(':');
+
+    if (dt.Minute() < 10) BT.print('0');
+    BT.print(dt.Minute());
+
+    BT.print(',');
+    BT.println((unsigned long)epochs[i]);
   }
 
   BT.println(F("HISTORY_END"));
@@ -605,80 +832,256 @@ void btEvent(
 }
 
 // ==================================================
-// SERVO CONTROL (through the Uno)
-// Command format: S,index,angle
+// SERVO CONTROL
+// Attach only while moving, then detach the signal.
 // ==================================================
 
-void sendServo(byte i, byte angle) {
-
+void moveServo(byte i, byte angle) {
   if (i >= 4) return;
 
-  SERVO_LINK.print(F("S,"));
-  SERVO_LINK.print(i);
-  SERVO_LINK.print(',');
-  SERVO_LINK.println(angle);
+  if (!servos[i].attached()) {
+    servos[i].attach(SERVO_PINS[i]);
+  }
+
+  servos[i].write(angle);
+  servoDetachPending[i] = true;
+  servoDetachAt[i] = millis() + SERVO_MOVE_TIME_MS;
 }
 
-// Re-send the current position of every servo
-// every few seconds so a missed command or an
-// Uno reset never leaves a box in the wrong state.
+void serviceServoDetach() {
+  unsigned long nowMs = millis();
 
-void syncServos() {
+  for (byte i = 0; i < 4; i++) {
+    if (servoDetachPending[i] &&
+        (long)(nowMs - servoDetachAt[i]) >= 0) {
+      servos[i].detach();
+      servoDetachPending[i] = false;
+    }
+  }
+}
 
-  if (millis() - lastServoSync <
-      SERVO_SYNC_INTERVAL_MS) {
+// ==================================================
+// AUDIO / DFPLAYER
+// ==================================================
 
+bool audioEnqueue(byte type, byte doseIndex, unsigned long delayMs = 0) {
+  if (!audioReady) return false;
+  if (audioQueueCount >= AUDIO_QUEUE_SIZE) return false;
+
+  audioQueue[audioQueueTail].type = type;
+  audioQueue[audioQueueTail].doseIndex = doseIndex;
+  audioQueue[audioQueueTail].startAt = millis() + delayMs;
+  audioQueueTail = (audioQueueTail + 1) % AUDIO_QUEUE_SIZE;
+  audioQueueCount++;
+  return true;
+}
+
+void audioCancelQueuedDue(byte doseIndex) {
+  if (audioQueueCount == 0) return;
+
+  AudioEvent kept[AUDIO_QUEUE_SIZE];
+  byte keptCount = 0;
+
+  for (byte n = 0; n < audioQueueCount; n++) {
+    byte pos = (audioQueueHead + n) % AUDIO_QUEUE_SIZE;
+    AudioEvent e = audioQueue[pos];
+
+    if (!(e.type == AUDIO_DOSE_DUE && e.doseIndex == doseIndex)) {
+      kept[keptCount++] = e;
+    }
+  }
+
+  audioQueueHead = 0;
+  audioQueueTail = keptCount % AUDIO_QUEUE_SIZE;
+  audioQueueCount = keptCount;
+
+  for (byte n = 0; n < keptCount; n++) {
+    audioQueue[n] = kept[n];
+  }
+}
+
+byte audioTrackForStage() {
+  if (audioCurrentType == AUDIO_STARTUP) {
+    return (audioStage == 0) ? 1 : 0;
+  }
+
+  if (audioCurrentType == AUDIO_DOSE_DUE) {
+    // 0002: حان موعد الدواء
+    // 0003: مريض رقم
+    // 0004-0007: patient numbers 1-4
+    // 0008: جرعة رقم
+    // 0009-0012: dose numbers 1-4
+    // 0013: من فضلك خذ جرعتك الآن
+    switch (audioStage) {
+      case 0: return 2;
+      case 1: return 3;
+      case 2: return 3 + audioCurrentDose + 1; // 0004-0007
+      case 3: return 8;
+      case 4: return 8 + audioCurrentDose + 1; // 0009-0012
+      case 5: return 13;
+      default: return 0;
+    }
+  }
+
+  if (audioCurrentType == AUDIO_DOSE_TAKEN) {
+    return (audioStage == 0) ? 14 : 0;
+  }
+
+  if (audioCurrentType == AUDIO_DOSE_MISSED) {
+    return (audioStage == 0) ? 15 : 0;
+  }
+
+  return 0;
+}
+
+void audioStartCurrentTrack() {
+  byte track = audioTrackForStage();
+
+  if (track == 0) {
+    audioSequenceActive = false;
+    audioTrackActive = false;
+    audioGapActive = false;
     return;
   }
 
-  lastServoSync = millis();
+  mp3.playMp3Folder(track);
+  audioTrackActive = true;
+  audioGapActive = false;
+  audioTrackStartedAt = millis();
+}
 
-  for (byte i = 0; i < 4; i++) {
+void audioService() {
+  if (!audioReady) return;
 
-    sendServo(i, servoOpen[i] ? OPEN_ANGLE : CLOSED_ANGLE);
+  if (audioTrackActive) {
+    bool finished = false;
+
+    if (mp3.available()) {
+      uint8_t type = mp3.readType();
+      int value = mp3.read();
+      (void)value;
+      if (type == DFPlayerPlayFinished) finished = true;
+    }
+
+    // Safety timeout in case the module does not report completion.
+    if (finished ||
+        millis() - audioTrackStartedAt >= AUDIO_TRACK_FAILSAFE_MS) {
+      audioTrackActive = false;
+      audioStage++;
+      audioGapActive = true;
+      audioGapStartedAt = millis();
+    }
+    return;
   }
+
+  if (audioGapActive) {
+    if (millis() - audioGapStartedAt >= AUDIO_GAP_MS) {
+      audioGapActive = false;
+      audioStartCurrentTrack();
+    }
+    return;
+  }
+
+  if (audioSequenceActive) {
+    audioStartCurrentTrack();
+    return;
+  }
+
+  if (audioQueueCount == 0) return;
+
+  AudioEvent next = audioQueue[audioQueueHead];
+  if ((long)(millis() - next.startAt) < 0) return;
+
+  audioQueueHead = (audioQueueHead + 1) % AUDIO_QUEUE_SIZE;
+  audioQueueCount--;
+
+  audioCurrentType = next.type;
+  audioCurrentDose = next.doseIndex;
+  audioStage = 0;
+  audioSequenceActive = true;
+  audioStartCurrentTrack();
 }
 
 // ==================================================
 // DOSE OPERATIONS
 // ==================================================
 
-void openServo(byte i) {
-
+void openServo(byte i, uint32_t scheduledEpoch = 0) {
   if (i >= doseCount || pending[i]) return;
 
-  sendServo(i, OPEN_ANGLE);
-
-  servoOpen[i] = true;
+  idleWeightValid[i] = false;
   pending[i] = true;
+  servoOpen[i] = true;
+  dueEpoch[i] = (scheduledEpoch > 0) ? scheduledEpoch : rtcEpoch();
+  missedLogged[i] = false;
 
-  dueEpoch[i] = rtcEpoch();
+  // Capture the drawer weight immediately before opening.
+  // A valid calibrated sensor is required for a removal comparison.
+  float beforeGrams = 0;
+  weightBeforeValid[i] = readWeightGrams(i, beforeGrams);
+  if (weightBeforeValid[i]) {
+    weightBeforeOpen[i] = beforeGrams;
+  }
+  saveWeightBaseline(i);
+
+  // Persist the pending dose before moving the mechanism.
+  savePendingDoseState(i);
+
+  moveServo(i, OPEN_ANGLE);
 
   digitalWrite(DOSE_LED_PINS[i], HIGH);
-
   displayNeedsUpdate = true;
 
   btEvent(F("DUE"), i);
   btPrintStatus();
+
+  // Wait 10 seconds after the dose becomes due, then announce it.
+  audioEnqueue(AUDIO_DOSE_DUE, i, 10000UL);
 }
 
 void closeServo(byte i) {
-
   if (i >= 4) return;
 
-  sendServo(i, CLOSED_ANGLE);
-
+  moveServo(i, CLOSED_ANGLE);
   servoOpen[i] = false;
 }
 
 void confirmDose(byte i) {
-
   if (i >= 4 || !pending[i]) return;
 
+  // Read the drawer while it is still open, before the servo closes it.
+  float afterGrams = 0;
+  if (!scaleCalibrated[i]) {
+    BT.print(F("WEIGHT,")); BT.print(i + 1); BT.println(F(",UNCALIBRATED"));
+  } else if (!weightBeforeValid[i]) {
+    BT.print(F("WEIGHT,")); BT.print(i + 1); BT.println(F(",NO_BASELINE"));
+  } else if (!readWeightGrams(i, afterGrams)) {
+    BT.print(F("WEIGHT,")); BT.print(i + 1); BT.println(F(",READ_ERROR"));
+  } else {
+    float removedGrams = weightBeforeOpen[i] - afterGrams;
+    if (removedGrams < 0) removedGrams = 0;
+    BT.print(F("WEIGHT,"));
+    BT.print(i + 1);
+    BT.print(F(",REMOVED_G,"));
+    BT.print(removedGrams, 1);
+    BT.print(F(",RESULT,"));
+    BT.println(removedGrams >= weightThresholdG ? F("REMOVED") : F("NOT_REMOVED"));
+  }
+
+  audioCancelQueuedDue(i);
+  audioEnqueue(AUDIO_DOSE_TAKEN, i);
+
+  idleWeightValid[i] = false;
   pending[i] = false;
+  missedLogged[i] = false;
+  dueEpoch[i] = 0;
+
+  // Persist confirmation immediately.
+  savePendingDoseState(i);
+  weightBeforeValid[i] = false;
+  saveWeightBaseline(i);
 
   closeServo(i);
-
   digitalWrite(DOSE_LED_PINS[i], LOW);
 
   writeLogEvent(i, EVENT_TAKEN, rtcEpoch());
@@ -690,27 +1093,97 @@ void confirmDose(byte i) {
 }
 
 void markOverdueMissed() {
-
   uint32_t nowEpoch = rtcEpoch();
 
   for (byte i = 0; i < 4; i++) {
-
     if (pending[i] &&
+        !missedLogged[i] &&
         dueEpoch[i] > 0 &&
         nowEpoch >= dueEpoch[i] &&
-        nowEpoch - dueEpoch[i] >=
-            MISSED_AFTER_SECONDS) {
+        nowEpoch - dueEpoch[i] >= MISSED_AFTER_SECONDS) {
 
-      writeLogEvent(i, EVENT_MISSED, nowEpoch);
+      // Record the exact one-hour deadline, even if power
+      // was off and the device notices the miss later.
+      uint32_t missedAt = dueEpoch[i] + MISSED_AFTER_SECONDS;
+      writeLogEvent(i, EVENT_MISSED, missedAt);
+
+      missedLogged[i] = true;
+      savePendingDoseState(i);
 
       btEvent(F("MISSED"), i);
+      audioEnqueue(AUDIO_DOSE_MISSED, i);
 
-      // Keep pending and alarm active.
-      // Reset timer to prevent repeated logging
-      // every loop.
-
-      dueEpoch[i] = nowEpoch;
+      // Keep the dose pending and the alarm active until confirmed.
     }
+  }
+}
+
+// ==================================================
+// BATTERY REPORT
+// ==================================================
+
+void btPrintBattery() {
+  if (BATTERY_PIN < 0) return;
+
+  long sum = 0;
+  for (byte n = 0; n < 8; n++) sum += analogRead(BATTERY_PIN);
+
+  float volts = (sum / 8.0f) * 5.0f / 1023.0f * BATTERY_DIVIDER_RATIO;
+  float pct = (volts - BATTERY_EMPTY_V) * 100.0f / (BATTERY_FULL_V - BATTERY_EMPTY_V);
+
+  if (pct < 0) pct = 0;
+  if (pct > 100) pct = 100;
+
+  BT.print(F("BATTERY,"));
+  BT.print((int)(pct + 0.5f));
+  BT.print(',');
+  BT.println((int)(volts * 1000.0f));
+}
+
+void serviceBattery() {
+  if (BATTERY_PIN < 0) return;
+  if (lastBatterySend != 0 && millis() - lastBatterySend < BATTERY_INTERVAL_MS) return;
+
+  lastBatterySend = millis();
+  if (lastBatterySend == 0) lastBatterySend = 1;
+
+  btPrintBattery();
+}
+
+// ==================================================
+// UNEXPECTED REMOVAL CHECK (one drawer per call, never blocks long)
+// ==================================================
+
+void checkUnexpectedRemoval() {
+  if (millis() - lastTamperCheck < TAMPER_CHECK_INTERVAL_MS) return;
+  lastTamperCheck = millis();
+
+  byte i = tamperNext;
+  tamperNext = (tamperNext + 1) % 4;
+
+  // Only watch a closed, idle, calibrated drawer.
+  if (pending[i] || servoOpen[i] || servoDetachPending[i] ||
+      !scaleReady[i] || !scaleCalibrated[i]) {
+    idleWeightValid[i] = false;
+    return;
+  }
+
+  if (!scales[i].is_ready()) return;
+
+  float grams = scales[i].get_units(2);
+  if (!isfinite(grams)) return;
+
+  if (!idleWeightValid[i]) {
+    idleWeight[i] = grams;
+    idleWeightValid[i] = true;
+    return;
+  }
+
+  float dropped = idleWeight[i] - grams;
+  idleWeight[i] = grams; // also follows refills
+
+  if (dropped >= weightThresholdG) {
+    btEvent(F("TAMPER"), i);
   }
 }
 
@@ -731,6 +1204,13 @@ void processBTCommand(char *line) {
     return;
   }
 
+  if (!strcmp(line, "BATTERY?")) {
+
+    if (BATTERY_PIN < 0) BT.println(F("ERR,NO_BATTERY_SENSOR"));
+    else btPrintBattery();
+    return;
+  }
+
   if (!strcmp(line, "HISTORY?")) {
 
     sendHistory();
@@ -745,6 +1225,10 @@ void processBTCommand(char *line) {
     BT.println(F("SETTIME,index,hour,minute"));
     BT.println(F("CONFIRM,index"));
     BT.println(F("SETRTC,yyyy,mm,dd,hh,mi,ss"));
+    BT.println(F("CALZERO,index  (empty drawer)") );
+    BT.println(F("CALWEIGHT,index,grams  (known weight)") );
+    BT.println(F("SETTHRESHOLD,grams"));
+    BT.println(F("BATTERY?"));
 
     return;
   }
@@ -834,6 +1318,62 @@ void processBTCommand(char *line) {
 
       return;
     }
+  }
+
+  // Zero calibration: remove all medicine from this drawer first.
+  if (sscanf(line, "CALZERO,%d", &a) == 1) {
+    if (a < 1 || a > 4 || !scaleReady[a - 1]) {
+      BT.println(F("ERR,SENSOR_NOT_READY"));
+    } else {
+      byte i = (byte)(a - 1);
+      if (!scales[i].wait_ready_timeout(1200)) {
+        BT.println(F("ERR,SENSOR_TIMEOUT"));
+      } else {
+        scales[i].tare(10);
+        scaleOffset[i] = scales[i].get_offset();
+        scaleCalibrated[i] = false;
+        saveWeightCalibration(i);
+        BT.println(F("OK,CALZERO;NOW_SEND_CALWEIGHT"));
+      }
+    }
+    return;
+  }
+
+  // Place the stated known mass on the empty-tared platform.
+  if (sscanf(line, "CALWEIGHT,%d,%d", &a, &b) == 2) {
+    if (a < 1 || a > 4 || b < 10 || b > 900 || !scaleReady[a - 1]) {
+      BT.println(F("ERR,CALWEIGHT_RANGE_OR_SENSOR"));
+    } else {
+      byte i = (byte)(a - 1);
+      if (!scales[i].wait_ready_timeout(1200)) {
+        BT.println(F("ERR,SENSOR_TIMEOUT"));
+      } else {
+        scales[i].set_offset(scaleOffset[i]);
+        long raw = scales[i].get_value(10);
+        if (raw == 0) {
+          BT.println(F("ERR,NO_LOAD_SIGNAL"));
+        } else {
+          scaleFactor[i] = (float)raw / (float)b;
+          scales[i].set_scale(scaleFactor[i]);
+          scaleCalibrated[i] = true;
+          saveWeightCalibration(i);
+          BT.print(F("OK,CALIBRATED,")); BT.print(i + 1);
+          BT.print(','); BT.println(scaleFactor[i], 6);
+        }
+      }
+    }
+    return;
+  }
+
+  if (sscanf(line, "SETTHRESHOLD,%d", &a) == 1) {
+    if (a < 1 || a > 100) {
+      BT.println(F("ERR,THRESHOLD_RANGE_1_TO_100"));
+    } else {
+      weightThresholdG = (float)a;
+      EEPROM.put(WEIGHT_THRESHOLD_ADDR, weightThresholdG);
+      BT.println(F("OK,SETTHRESHOLD"));
+    }
+    return;
   }
 
   // Confirm dose
@@ -939,17 +1479,41 @@ bool pressed(byte index, byte pin) {
 // Only selected doses are scheduled.
 // ==================================================
 
+bool doseHasEventOnDate(byte doseNo, uint32_t todayStart, uint32_t tomorrowStart) {
+  for (byte slot = 0; slot < LOG_CAPACITY; slot++) {
+    uint32_t ep;
+    byte loggedDose;
+    byte eventType;
+
+    if (readLogEvent(slot, ep, loggedDose, eventType) &&
+        loggedDose == doseNo &&
+        ep >= todayStart &&
+        ep < tomorrowStart) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 void checkDoseTimes(const RtcDateTime &now) {
+  uint32_t nowEpoch = rtcEpoch();
+  uint32_t todayStart = nowEpoch -
+      ((uint32_t)now.Hour() * 3600UL +
+       (uint32_t)now.Minute() * 60UL +
+       now.Second());
+  uint32_t tomorrowStart = todayStart + 86400UL;
 
   for (byte i = 0; i < doseCount; i++) {
-
     if (pending[i]) continue;
 
-    if (now.Hour() != doseHour[i] ||
-        now.Minute() != doseMinute[i]) {
+    uint32_t scheduledEpoch = todayStart +
+        (uint32_t)doseHour[i] * 3600UL +
+        (uint32_t)doseMinute[i] * 60UL;
 
-      continue;
-    }
+    // Trigger at the scheduled minute or catch up after a restart
+    // if the scheduled time passed while the box was powered off.
+    if (nowEpoch < scheduledEpoch) continue;
 
     bool alreadyTriggered =
       lastTriggerDay[i] == now.Day() &&
@@ -958,11 +1522,23 @@ void checkDoseTimes(const RtcDateTime &now) {
 
     if (alreadyTriggered) continue;
 
+    // A TAKEN or MISSED event today means this dose was already
+    // handled today, including before the most recent restart.
+    if (doseHasEventOnDate(i + 1, todayStart, tomorrowStart)) {
+      lastTriggerDay[i] = now.Day();
+      lastTriggerMonth[i] = now.Month();
+      lastTriggerYear[i] = now.Year();
+      continue;
+    }
+
     lastTriggerDay[i] = now.Day();
     lastTriggerMonth[i] = now.Month();
     lastTriggerYear[i] = now.Year();
 
-    openServo(i);
+    // Keep the original scheduled time, not the reboot time.
+    // Thus a dose already more than one hour late is marked missed
+    // immediately after recovery, rather than one hour after reboot.
+    openServo(i, scheduledEpoch);
   }
 }
 
@@ -1180,19 +1756,15 @@ void showClock(const RtcDateTime &now) {
 }
 
 void showPendingDose() {
-
   byte i = firstPendingDose();
-
   if (i >= 4) return;
 
   clearLine(0);
-
-  lcd.print(F("Dose "));
+  lcd.print(F("DOSE "));
   lcd.print(i + 1);
-  lcd.print(F(" NEED CONFIRM"));
+  lcd.print(F(" PENDING"));
 
   clearLine(1);
-
   lcd.print(F("Press button "));
   lcd.print(i + 1);
 }
@@ -1336,7 +1908,14 @@ void setup() {
 
   BT.begin(BT_BAUD);
 
-  SERVO_LINK.begin(9600);
+  // MP3-TF-16P uses the Mega hardware Serial3 port.
+  Serial3.begin(9600);
+  delay(500);
+  audioReady = mp3.begin(Serial3);
+  if (audioReady) {
+    mp3.volume(24); // 0-30; this does not change the D10 buzzer.
+    mp3.EQ(DFPLAYER_EQ_NORMAL);
+  }
 
   Wire.begin();
 
@@ -1368,6 +1947,8 @@ void setup() {
   loadSettings();
 
   initLogIfNeeded();
+  loadPendingDoseStates();
+  initializeWeightSensors();
 
   // DS1302 initialization
 
@@ -1393,17 +1974,39 @@ void setup() {
 
   displayNeedsUpdate = true;
 
-  // Give the Uno time to boot, then close all boxes
-
-  delay(800);
-
+  // Close each drawer at startup, then detach each servo signal.
   for (byte i = 0; i < 4; i++) {
-    sendServo(i, CLOSED_ANGLE);
+    moveServo(i, CLOSED_ANGLE);
+    delay(150);
   }
 
+  delay(SERVO_MOVE_TIME_MS);
+
+  for (byte i = 0; i < 4; i++) {
+    if (servos[i].attached()) servos[i].detach();
+    servoDetachPending[i] = false;
+
+    digitalWrite(DOSE_LED_PINS[i], pending[i] ? HIGH : LOW);
+  }
+
+  // Pending doses restored from EEPROM remain pending and alarm.
+  displayNeedsUpdate = true;
+
   BT.println(F("MEDICINEBOX,READY"));
+  for (byte i = 0; i < 4; i++) {
+    BT.print(F("SENSOR,")); BT.print(i + 1); BT.print(',');
+    BT.print(scaleReady[i] ? F("READY") : F("NOT_READY")); BT.print(',');
+    BT.println(scaleCalibrated[i] ? F("CALIBRATED") : F("NOT_CALIBRATED"));
+  }
 
   btPrintStatus();
+
+  // Startup greeting. Any doses restored as pending are announced
+  // after the greeting, with the same 10-second waiting period.
+  audioEnqueue(AUDIO_STARTUP, 0, 1000UL);
+  for (byte i = 0; i < 4; i++) {
+    if (pending[i]) audioEnqueue(AUDIO_DOSE_DUE, i, 11000UL);
+  }
 }
 
 // ==================================================
@@ -1413,8 +2016,8 @@ void setup() {
 void loop() {
 
   pollBluetooth();
-
-  syncServos();
+  serviceServoDetach();
+  audioService();
 
   RtcDateTime now = rtc.GetDateTime();
 
@@ -1451,18 +2054,28 @@ void loop() {
 
   for (byte i = 0; i < 4; i++) {
 
-    if (pressed(i, BUTTON_PINS[i]) &&
-        pending[i]) {
+    if (pressed(i, BUTTON_PINS[i])) {
 
-      confirmDose(i);
+      if (pending[i]) {
+
+        confirmDose(i);
+
+      } else if (i < doseCount) {
+
+        // Button pressed while no dose is due: warn the app (double dose / early dose)
+        btEvent(F("EARLY"), i);
+      }
     }
   }
 
-  // Only selected doses are scheduled
+  // Restore overdue handling even after a long power interruption.
+  markOverdueMissed();
 
+  // Only selected doses are scheduled; overdue schedules are caught up.
   checkDoseTimes(now);
 
-  markOverdueMissed();
+  checkUnexpectedRemoval();
+  serviceBattery();
 
   updateAlarm();
 
