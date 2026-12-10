@@ -39,6 +39,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // قراءة النص من صورة علبة الدواء (اللاتيني، على الموبايل)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
