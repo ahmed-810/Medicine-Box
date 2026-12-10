@@ -162,5 +162,10 @@
     <string name="warn_interaction">%1$s and %2$s may interact</string>
     <string name="warn_no_db">Interaction checking is not enabled yet (no interaction database). Only duplicate active ingredients are checked.</string>
     <string name="warn_disclaimer">This is a helper alert, not a substitute for your doctor or pharmacist. No warning does not mean the medicines are safe together.</string>
-    <string name="warn_source">Interaction data source: DDInter 2.0 (CC BY-NC-SA 4.0). The data is incomplete and may contain errors.</string>
+    <string name="warn_source">Interaction data comes from an external file. It is incomplete and may contain errors.</string>
+    <string name="act_gallery">Gallery</string>
+    <string name="act_camera">Camera</string>
+    <string name="act_scan">Scan box</string>
+    <string name="perm_camera_needed">Camera needs permission. Tap to open settings.</string>
+    <string name="f_stock">Stock</string>
 </resources>
