@@ -105,4 +105,6 @@
     <string name="perm_fullscreen_title">Full-screen alert</string>
     <string name="perm_fullscreen_off">Not allowed. A normal notification will show on the lock screen.</string>
     <string name="action_enable">Enable</string>
+    <string name="status_reconnecting">Reconnecting to %1$s (try %2$s)</string>
+    <string name="alert_disc_after">Alert me if the box stays disconnected for</string>
 </resources>
