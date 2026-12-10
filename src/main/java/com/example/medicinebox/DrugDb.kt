@@ -6,6 +6,16 @@ import java.io.InputStreamReader
 
 data class DrugHit(val nameEn: String, val nameAr: String, val sci: String)
 
+/** بيقرا سجل CSV كامل (ممكن يمتد على أكتر من سطر لو فيه حقل بين تنصيص وجواه سطر جديد). */
+internal fun BufferedReader.readCsvRecord(): String? {
+    var line = readLine() ?: return null
+    while (line.count { it == '"' } % 2 == 1) {
+        val next = readLine() ?: break
+        line += "\n" + next
+    }
+    return line
+}
+
 /** قراءة CSV بسيطة بتدعم علامات التنصيص والسطور اللي جواها فواصل. */
 internal fun parseCsvLine(line: String, delim: Char): List<String> {
     val out = ArrayList<String>()
@@ -55,7 +65,7 @@ object DrugDb {
         runCatching {
             ctx.applicationContext.assets.open(FILE).use { stream ->
                 val r = BufferedReader(InputStreamReader(stream, Charsets.UTF_8))
-                var header = r.readLine()?.removePrefix("﻿") ?: return
+                var header = r.readCsvRecord()?.removePrefix("﻿") ?: return
                 val delim = if (header.count { it == ';' } > header.count { it == ',' }) ';' else ','
                 val cols = parseCsvLine(header, delim).map { it.trim().lowercase() }
 
@@ -67,7 +77,7 @@ object DrugDb {
                 val list = ArrayList<DrugHit>(26000)
                 val seen = HashSet<String>()
 
-                var line = r.readLine()
+                var line = r.readCsvRecord()
                 while (line != null) {
                     val f = parseCsvLine(line, delim)
                     val en = f.getOrNull(iEn)?.trim().orEmpty()
@@ -80,7 +90,7 @@ object DrugDb {
                             )
                         )
                     }
-                    line = r.readLine()
+                    line = r.readCsvRecord()
                 }
 
                 items = list

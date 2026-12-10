@@ -72,7 +72,7 @@ object Interactions {
         runCatching {
             ctx.applicationContext.assets.open(FILE).use { stream ->
                 val r = BufferedReader(InputStreamReader(stream, Charsets.UTF_8))
-                val header = r.readLine()?.removePrefix("﻿") ?: return
+                val header = r.readCsvRecord()?.removePrefix("﻿") ?: return
                 val delim = if (header.count { it == ';' } > header.count { it == ',' }) ';' else ','
                 val cols = parseCsvLine(header, delim).map { it.trim().lowercase() }
 
@@ -82,7 +82,7 @@ object Interactions {
                 val inote = cols.indexOf("note")
                 if (ia < 0 || ib < 0) return
 
-                var line = r.readLine()
+                var line = r.readCsvRecord()
                 while (line != null) {
                     val f = parseCsvLine(line, delim)
                     val a = norm(f.getOrNull(ia).orEmpty())
@@ -94,7 +94,7 @@ object Interactions {
                             ""
                         )
                     }
-                    line = r.readLine()
+                    line = r.readCsvRecord()
                 }
 
                 available = pairs.isNotEmpty()
@@ -102,12 +102,23 @@ object Interactions {
         }
     }
 
-    private fun ingredients(ctx: Context, m: Medicine): Set<String> =
-        m.ingredient.ifBlank { DrugDb.ingredientFor(ctx, m.name) }
-            .split('+', ',', '/', ';')
-            .map { norm(it) }
-            .filter { it.length >= 3 }
-            .toSet()
+    /**
+     * المواد الفعالة لدواء. الاسم العلمي في القاعدة بيبقى زي:
+     * CHLORPHENIRAMINE+PARACETAMOL(ACETAMINOPHEN)+PSEUDOEPHEDRINE
+     * فبنقسّمه على + ، وكل جزء بناخد منه الاسم الأساسي واللي بين القوسين كمان (الاسم البديل).
+     */
+    private fun ingredients(ctx: Context, m: Medicine): Set<String> {
+        val raw = m.ingredient.ifBlank { DrugDb.ingredientFor(ctx, m.name) }
+        val out = HashSet<String>()
+
+        raw.split('+', ',', '/', ';').forEach { part ->
+            val main = part.substringBefore('(')
+            val alt = if ('(' in part) part.substringAfter('(').substringBefore(')') else ""
+            listOf(main, alt).map { norm(it) }.filter { it.length >= 3 }.forEach { out.add(it) }
+        }
+
+        return out
+    }
 
     fun check(ctx: Context, meds: List<Medicine>): List<DrugWarning> {
         load(ctx)

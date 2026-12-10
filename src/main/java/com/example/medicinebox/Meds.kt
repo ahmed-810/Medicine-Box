@@ -3,6 +3,12 @@ package com.example.medicinebox
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -333,6 +339,14 @@ fun MedsScreen(onClose: () -> Unit) {
 
     BackHandler { onClose() }
 
+    // نحمّل قاعدة الأدوية في الخلفية أول ما الشاشة تفتح عشان ما تعلقش وإنت بتكتب
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            DrugDb.load(ctx)
+            Interactions.load(ctx)
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(k.bg).statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             Row(
@@ -383,7 +397,7 @@ fun MedsScreen(onClose: () -> Unit) {
     }
 
     editing?.let { m ->
-        MedEditDialog(
+        MedEditScreen(
             initial = m,
             isNew = MedStore.items.none { it.id == m.id },
             onDismiss = { editing = null },
@@ -492,7 +506,152 @@ private fun MedCard(m: Medicine, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MedEditDialog(
+private fun RoundIconButton(
+    res: Int,
+    desc: String,
+    gold: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val k = LocalKhafagy.current
+    val bg = if (gold && enabled) k.gold else k.surface2
+    val fg = if (gold && enabled) k.onGold else if (enabled) k.ink2 else k.muted
+
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(bg)
+            .clickable(enabled = enabled, onClick = onClick)
+            .androidx_semantics(desc),
+        contentAlignment = Alignment.Center
+    ) { KIcon(res, fg, 22.dp) }
+}
+
+private fun Modifier.androidx_semantics(desc: String): Modifier =
+    this.then(Modifier.semantics { contentDescription = desc })
+
+/** أيقونة إجراء كبيرة (معرض / كاميرا / قراءة) مع كلمة صغيرة تحتها */
+@Composable
+private fun ActionTile(res: Int, label: String, busy: Boolean = false, onClick: () -> Unit) {
+    val k = LocalKhafagy.current
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            Modifier
+                .size(54.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(k.surface2)
+                .border(1.dp, k.line, RoundedCornerShape(18.dp))
+                .clickable(enabled = !busy, onClick = onClick)
+                .androidx_semantics(label),
+            contentAlignment = Alignment.Center
+        ) {
+            if (busy) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp), color = k.gold, strokeWidth = 2.dp
+                )
+            } else {
+                KIcon(res, k.gold, 26.dp)
+            }
+        }
+        Text(label, fontSize = 11.sp, color = k.muted, maxLines = 1)
+    }
+}
+
+@Composable
+private fun SectionCard(
+    icon: Int,
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val k = LocalKhafagy.current
+
+    KCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape).background(k.accentSoft),
+                    contentAlignment = Alignment.Center
+                ) { KIcon(icon, k.accent, 18.dp) }
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.text)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun IconChip(res: Int?, text: String, on: Boolean, onClick: () -> Unit) {
+    val k = LocalKhafagy.current
+
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (on) k.gold else k.surface2)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (res != null) KIcon(res, if (on) k.onGold else k.ink2, 16.dp)
+        Text(
+            text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            color = if (on) k.onGold else k.ink2
+        )
+    }
+}
+
+@Composable
+private fun NumberStepper(
+    label: String,
+    value: Int,
+    min: Int,
+    max: Int,
+    step: Int = 1,
+    onChange: (Int) -> Unit
+) {
+    val k = LocalKhafagy.current
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 14.sp, color = k.ink2)
+
+        RoundIconButton(R.drawable.ic_minus, "-", enabled = value > min) {
+            onChange((value - step).coerceAtLeast(min))
+        }
+        Text(
+            value.toString(),
+            Modifier.width(52.dp),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            color = k.text,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        RoundIconButton(R.drawable.ic_plus, "+", enabled = value < max) {
+            onChange((value + step).coerceAtMost(max))
+        }
+    }
+}
+
+private fun hasCameraPermission(ctx: Context) =
+    androidx.core.content.ContextCompat.checkSelfPermission(
+        ctx, android.Manifest.permission.CAMERA
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+private fun Context.findActivity(): android.app.Activity? {
+    var c: Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+@Composable
+private fun MedEditScreen(
     initial: Medicine,
     isNew: Boolean,
     onDismiss: () -> Unit,
@@ -500,26 +659,73 @@ private fun MedEditDialog(
     onDelete: () -> Unit
 ) {
     val k = LocalKhafagy.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    BackHandler { onDismiss() }
 
     var name by remember { mutableStateOf(initial.name) }
     var dose by remember { mutableStateOf(initial.dose) }
     var pills by remember { mutableStateOf(if (isNew) "" else initial.pillsLeft.toString()) }
-    var per by remember { mutableStateOf(initial.perDose.toString()) }
-    var low by remember { mutableStateOf(initial.lowDays.toString()) }
+    var per by remember { mutableStateOf(initial.perDose) }
+    var low by remember { mutableStateOf(initial.lowDays) }
     var instr by remember { mutableStateOf(initial.instruction) }
     var slot by remember { mutableStateOf(initial.slot) }
-    var foodMin by remember { mutableStateOf(initial.foodMin.toString()) }
+    var foodMin by remember { mutableStateOf(initial.foodMin) }
+    var ingredient by remember { mutableStateOf(initial.ingredient) }
     var newPhoto by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var removePhoto by remember { mutableStateOf(false) }
-    var ingredient by remember { mutableStateOf(initial.ingredient) }
     var suggestions by remember { mutableStateOf<List<DrugHit>>(emptyList()) }
     var pickedName by remember { mutableStateOf<String?>(initial.name.ifBlank { null }) }
     var scanning by remember { mutableStateOf(false) }
     var scanMsg by remember { mutableStateOf<Int?>(null) }
+    var saving by remember { mutableStateOf(false) }
 
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = k.text,
+        unfocusedTextColor = k.text,
+        focusedContainerColor = k.surface2,
+        unfocusedContainerColor = k.surface2,
+        focusedBorderColor = k.gold,
+        unfocusedBorderColor = k.line,
+        focusedLabelColor = k.gold,
+        unfocusedLabelColor = k.muted,
+        cursorColor = k.gold
+    )
+    val fieldShape = RoundedCornerShape(14.dp)
 
+    // ---------- الأذونات: الكاميرا (المعرض بيستخدم منتقي الصور بتاع النظام، مش محتاج إذن) ----------
+    val prefs = remember { ctx.getSharedPreferences("khafagy_ui", Context.MODE_PRIVATE) }
+    var camDenied by remember { mutableStateOf(false) }
+    var pendingCamera by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val camPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        camDenied = !granted
+        if (granted) pendingCamera?.invoke()
+        pendingCamera = null
+    }
+
+    fun withCamera(action: () -> Unit) {
+        if (hasCameraPermission(ctx)) {
+            camDenied = false
+            action()
+        } else {
+            pendingCamera = action
+            camPermission.launch(android.Manifest.permission.CAMERA)
+        }
+    }
+
+    // أول ما الشاشة تتفتح لأول مرة: نطلب إذن الكاميرا قبل أي حاجة
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!hasCameraPermission(ctx) && !prefs.getBoolean("cam_asked", false)) {
+            prefs.edit().putBoolean("cam_asked", true).apply()
+            camPermission.launch(android.Manifest.permission.CAMERA)
+        }
+    }
+
+    // ---------- الصورة ----------
     val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -529,16 +735,25 @@ private fun MedEditDialog(
         }
     }
 
-    // اقتراحات الاسم من قاعدة الأدوية
+    val takePhoto = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.TakePicturePreview()
+    ) { b ->
+        if (b != null) scope.launch {
+            newPhoto = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MedImages.fit(b) }
+            removePhoto = false
+        }
+    }
+
+    // ---------- اقتراحات الاسم من قاعدة الأدوية ----------
     androidx.compose.runtime.LaunchedEffect(name) {
         if (name == pickedName) { suggestions = emptyList(); return@LaunchedEffect }
-        kotlinx.coroutines.delay(150)
+        kotlinx.coroutines.delay(200)
         suggestions = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             DrugDb.search(ctx, name)
         }
     }
 
-    // قراءة اسم الدواء من صورة العلبة
+    // ---------- قراءة اسم الدواء من العلبة ----------
     val boxFile = remember { java.io.File(ctx.cacheDir, "ocr").apply { mkdirs() }.resolve("box.jpg") }
     val boxUri = remember {
         androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", boxFile)
@@ -556,7 +771,6 @@ private fun MedEditDialog(
             suggestions = hits
             pickedName = null
             scanMsg = if (hits.isEmpty()) R.string.scan_none else R.string.scan_pick
-            // الصورة كمان تتحفظ كصورة للدواء لو مفيش صورة
             if (newPhoto == null && initial.photoRev == 0L) {
                 newPhoto = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     MedImages.decode(ctx, boxUri)
@@ -566,262 +780,285 @@ private fun MedEditDialog(
         }
     }
 
-    val takePhoto = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.TakePicturePreview()
-    ) { b ->
-        if (b != null) scope.launch {
-            newPhoto = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MedImages.fit(b) }
-            removePhoto = false
+    fun save() {
+        if (saving || name.isBlank()) return
+        saving = true
+        scope.launch {
+            var rev = initial.photoRev
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val p = newPhoto
+                if (p != null) {
+                    MedImages.save(ctx, initial.id, p)
+                    rev = System.currentTimeMillis()
+                } else if (removePhoto) {
+                    MedImages.delete(ctx, initial.id)
+                    rev = 0L
+                }
+            }
+            onSave(
+                initial.copy(
+                    name = name.trim(),
+                    dose = dose.trim(),
+                    instruction = instr,
+                    slot = slot,
+                    pillsLeft = pills.toIntOrNull() ?: 0,
+                    perDose = per,
+                    lowDays = low,
+                    foodMin = foodMin,
+                    ingredient = ingredient,
+                    photoRev = rev
+                )
+            )
         }
     }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = k.text,
-        unfocusedTextColor = k.text,
-        focusedBorderColor = k.accent,
-        unfocusedBorderColor = k.line,
-        focusedLabelColor = k.accent,
-        unfocusedLabelColor = k.muted,
-        cursorColor = k.accent
-    )
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(k.bg)
+            .statusBarsPadding()
+            .androidx_imePadding()
+    ) {
+        Column(Modifier.fillMaxSize()) {
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = k.surface,
-        title = {
-            Text(
-                stringResource(if (isNew) R.string.meds_add else R.string.meds_edit),
-                color = k.text,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // ---------- الشريط العلوي ----------
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // الصورة
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val shown = newPhoto
-                    if (shown != null) {
-                        androidx.compose.foundation.Image(
-                            bitmap = shown.asImageBitmap(),
-                            contentDescription = null,
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(14.dp))
-                        )
-                    } else if (!removePhoto && initial.photoRev != 0L) {
-                        MedPhoto(initial, 72.dp)
-                    } else {
-                        IconBadge(R.drawable.ic_pill, k.accentSoft, k.accent)
-                    }
+                RoundIconButton(R.drawable.ic_x, stringResource(R.string.action_close)) { onDismiss() }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        TextButton(onClick = {
-                            pickPhoto.launch(
-                                androidx.activity.result.PickVisualMediaRequest(
-                                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                Text(
+                    stringResource(if (isNew) R.string.meds_add else R.string.meds_edit),
+                    Modifier.weight(1f),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = k.text,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+
+                RoundIconButton(
+                    R.drawable.ic_check, stringResource(R.string.action_save),
+                    gold = true, enabled = name.isNotBlank() && !saving
+                ) { save() }
+            }
+
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+
+                // ---------- الصورة + الأدوات ----------
+                KCard {
+                    Row(
+                        Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        val shown = newPhoto
+                        Box(
+                            Modifier
+                                .size(104.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(k.surface2)
+                                .border(1.dp, k.line, RoundedCornerShape(24.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (shown != null) {
+                                androidx.compose.foundation.Image(
+                                    bitmap = shown.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
                                 )
-                            )
-                        }) { Text(stringResource(R.string.photo_gallery), color = k.accent) }
-                        TextButton(onClick = { takePhoto.launch(null) }) {
-                            Text(stringResource(R.string.photo_camera), color = k.accent)
+                            } else if (!removePhoto && initial.photoRev != 0L) {
+                                MedPhoto(initial, 104.dp)
+                            } else {
+                                KIcon(R.drawable.ic_pill, k.muted, 40.dp)
+                            }
                         }
-                        if (newPhoto != null || (!removePhoto && initial.photoRev != 0L)) {
-                            TextButton(onClick = { newPhoto = null; removePhoto = true }) {
-                                Text(stringResource(R.string.photo_remove), color = k.muted)
+
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ActionTile(R.drawable.ic_image, stringResource(R.string.act_gallery)) {
+                                    pickPhoto.launch(
+                                        androidx.activity.result.PickVisualMediaRequest(
+                                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                        )
+                                    )
+                                }
+                                ActionTile(R.drawable.ic_camera, stringResource(R.string.act_camera)) {
+                                    withCamera { takePhoto.launch(null) }
+                                }
+                                ActionTile(
+                                    R.drawable.ic_scan, stringResource(R.string.act_scan), busy = scanning
+                                ) {
+                                    withCamera { scanBox.launch(boxUri) }
+                                }
+                            }
+
+                            if (newPhoto != null || (!removePhoto && initial.photoRev != 0L)) {
+                                Row(
+                                    Modifier.clickable { newPhoto = null; removePhoto = true },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    KIcon(R.drawable.ic_trash, k.muted, 16.dp)
+                                    Text(stringResource(R.string.photo_remove), fontSize = 12.sp, color = k.muted)
+                                }
                             }
                         }
                     }
-                }
 
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it; ingredient = "" },
-                    label = { Text(stringResource(R.string.f_name)) },
-                    singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth()
-                )
-
-                if (suggestions.isNotEmpty()) {
-                    scanMsg?.let { Text(stringResource(it), color = k.muted, fontSize = 12.sp) }
-                    suggestions.forEach { h ->
-                        Column(
+                    if (camDenied) {
+                        Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(k.surface2)
                                 .clickable {
-                                    name = h.nameEn
-                                    pickedName = h.nameEn
-                                    ingredient = h.sci
-                                    suggestions = emptyList()
-                                    scanMsg = null
+                                    ctx.startActivity(
+                                        android.content.Intent(
+                                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            android.net.Uri.parse("package:" + ctx.packageName)
+                                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
                                 }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(h.nameEn, color = k.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            val sub = listOf(h.nameAr, h.sci).filter { it.isNotBlank() }.joinToString(" • ")
-                            if (sub.isNotEmpty()) Text(sub, color = k.muted, fontSize = 12.sp)
+                            KIcon(R.drawable.ic_settings_gear, k.gold, 18.dp)
+                            Text(stringResource(R.string.perm_camera_needed), fontSize = 12.sp, color = k.gold)
                         }
                     }
-                } else if (scanMsg != null) {
-                    Text(stringResource(scanMsg!!), color = k.muted, fontSize = 12.sp)
                 }
 
-                if (ingredient.isNotBlank()) {
-                    Text(stringResource(R.string.f_ingredient, ingredient), color = k.ink2, fontSize = 12.sp)
-                }
-
-                TextButton(
-                    enabled = !scanning,
-                    onClick = { scanBox.launch(boxUri) }
-                ) {
-                    Text(
-                        stringResource(if (scanning) R.string.scan_busy else R.string.scan_box),
-                        color = k.accent
-                    )
-                }
-                OutlinedTextField(
-                    value = dose, onValueChange = { dose = it },
-                    label = { Text(stringResource(R.string.f_dose)) },
-                    singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(stringResource(R.string.f_instruction), color = k.ink2, fontSize = 13.sp)
-                ChipRow(
-                    options = listOf(0, 1, 2),
-                    selected = instr,
-                    label = {
-                        stringResource(
-                            when (it) {
-                                1 -> R.string.instr_before
-                                2 -> R.string.instr_after
-                                else -> R.string.instr_none
-                            }
-                        )
-                    }
-                ) { instr = it }
-
-                if (instr != 0) {
+                // ---------- الاسم والجرعة ----------
+                SectionCard(R.drawable.ic_pill, stringResource(R.string.f_name)) {
                     OutlinedTextField(
-                        value = foodMin, onValueChange = { foodMin = it.filter(Char::isDigit).take(3) },
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (instr == 1) R.string.f_food_before_min else R.string.f_food_after_min
-                                )
-                            )
-                        },
+                        value = name,
+                        onValueChange = { name = it; ingredient = "" },
+                        label = { Text(stringResource(R.string.f_name)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = fieldShape,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (suggestions.isNotEmpty()) {
+                        scanMsg?.let { Text(stringResource(it), color = k.muted, fontSize = 12.sp) }
+                        suggestions.forEach { h ->
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(k.surface2)
+                                    .clickable {
+                                        name = h.nameEn
+                                        pickedName = h.nameEn
+                                        ingredient = h.sci
+                                        suggestions = emptyList()
+                                        scanMsg = null
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(h.nameEn, color = k.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                val sub = listOf(h.nameAr, h.sci).filter { it.isNotBlank() }.joinToString(" • ")
+                                if (sub.isNotEmpty()) Text(sub, color = k.muted, fontSize = 12.sp)
+                            }
+                        }
+                    } else if (scanMsg != null) {
+                        Text(stringResource(scanMsg!!), color = k.muted, fontSize = 12.sp)
+                    }
+
+                    if (ingredient.isNotBlank()) {
+                        Text(stringResource(R.string.f_ingredient, ingredient), color = k.ink2, fontSize = 12.sp)
+                    }
+
+                    OutlinedTextField(
+                        value = dose,
+                        onValueChange = { dose = it },
+                        label = { Text(stringResource(R.string.f_dose)) },
+                        singleLine = true,
+                        shape = fieldShape,
                         colors = fieldColors,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
 
-                Text(stringResource(R.string.f_slot), color = k.ink2, fontSize = 13.sp)
-                ChipRow(
-                    options = listOf(-1, 0, 1, 2, 3),
-                    selected = slot,
-                    label = { if (it < 0) stringResource(R.string.slot_none) else (it + 1).toString() }
-                ) { slot = it }
-
-                val num = KeyboardOptions(keyboardType = KeyboardType.Number)
-                OutlinedTextField(
-                    value = pills, onValueChange = { pills = it.filter(Char::isDigit).take(4) },
-                    label = { Text(stringResource(R.string.f_pills_left)) },
-                    singleLine = true, keyboardOptions = num, colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = per, onValueChange = { per = it.filter(Char::isDigit).take(2) },
-                    label = { Text(stringResource(R.string.f_per_dose)) },
-                    singleLine = true, keyboardOptions = num, colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = low, onValueChange = { low = it.filter(Char::isDigit).take(2) },
-                    label = { Text(stringResource(R.string.f_low_days)) },
-                    singleLine = true, keyboardOptions = num, colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank(),
-                onClick = {
-                    val fm = (foodMin.toIntOrNull() ?: 30).coerceIn(1, 240)
-                    var rev = initial.photoRev
-                    newPhoto?.let {
-                        MedImages.save(ctx, initial.id, it)
-                        rev = System.currentTimeMillis()
-                    }
-                    if (removePhoto && newPhoto == null) {
-                        MedImages.delete(ctx, initial.id)
-                        rev = 0L
+                // ---------- الأكل ----------
+                SectionCard(R.drawable.ic_utensils, stringResource(R.string.f_instruction)) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconChip(R.drawable.ic_ban, stringResource(R.string.instr_none), instr == 0) { instr = 0 }
+                        IconChip(R.drawable.ic_utensils, stringResource(R.string.instr_before), instr == 1) { instr = 1 }
+                        IconChip(R.drawable.ic_utensils, stringResource(R.string.instr_after), instr == 2) { instr = 2 }
                     }
 
-                    onSave(
-                        initial.copy(
-                            foodMin = fm,
-                            ingredient = ingredient,
-                            photoRev = rev,
-                            name = name.trim(),
-                            dose = dose.trim(),
-                            instruction = instr,
-                            slot = slot,
-                            pillsLeft = pills.toIntOrNull() ?: 0,
-                            perDose = (per.toIntOrNull() ?: 1).coerceAtLeast(1),
-                            lowDays = low.toIntOrNull() ?: 3
-                        )
+                    if (instr != 0) {
+                        NumberStepper(
+                            label = stringResource(
+                                if (instr == 1) R.string.f_food_before_min else R.string.f_food_after_min
+                            ),
+                            value = foodMin, min = 5, max = 240, step = 5
+                        ) { foodMin = it }
+                    }
+                }
+
+                // ---------- الجرعة في الصندوق ----------
+                SectionCard(R.drawable.ic_clock, stringResource(R.string.f_slot)) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconChip(R.drawable.ic_ban, stringResource(R.string.slot_none), slot < 0) { slot = -1 }
+                        (0..3).forEach { i ->
+                            IconChip(null, (i + 1).toString(), slot == i) { slot = i }
+                        }
+                    }
+                }
+
+                // ---------- المخزون ----------
+                SectionCard(R.drawable.ic_pill, stringResource(R.string.f_stock)) {
+                    OutlinedTextField(
+                        value = pills,
+                        onValueChange = { pills = it.filter(Char::isDigit).take(4) },
+                        label = { Text(stringResource(R.string.f_pills_left)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = fieldShape,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    NumberStepper(stringResource(R.string.f_per_dose), per, 1, 20) { per = it }
+                    NumberStepper(stringResource(R.string.f_low_days), low, 1, 30) { low = it }
                 }
-            ) { Text(stringResource(R.string.action_save), color = k.accent) }
-        },
-        dismissButton = {
-            Row {
+
+                // ---------- حذف ----------
                 if (!isNew) {
-                    TextButton(onClick = onDelete) {
-                        Text(stringResource(R.string.action_delete), color = k.gold)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onDelete() }
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        KIcon(R.drawable.ic_trash, k.gold, 20.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_delete), color = k.gold, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.action_cancel), color = k.muted)
-                }
-            }
-        }
-    )
-}
 
-@Composable
-private fun ChipRow(
-    options: List<Int>,
-    selected: Int,
-    label: @Composable (Int) -> String,
-    onSelect: (Int) -> Unit
-) {
-    val k = LocalKhafagy.current
-
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.forEach { v ->
-            val on = v == selected
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (on) k.accent else k.surface2)
-                    .clickable { onSelect(v) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    label(v),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (on) k.onAccent else k.ink2
-                )
+                Spacer(Modifier.height(24.dp).navigationBarsPadding())
             }
         }
     }
 }
+
+private fun Modifier.androidx_imePadding(): Modifier = this.imePadding()
