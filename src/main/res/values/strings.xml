@@ -105,4 +105,6 @@
     <string name="perm_fullscreen_title">إشعار ملء الشاشة</string>
     <string name="perm_fullscreen_off">مش مفعّل. هيظهر إشعار عادي على شاشة القفل.</string>
     <string name="action_enable">تفعيل</string>
+    <string name="status_reconnecting">بيحاول يتصل بـ %1$s (محاولة %2$s)</string>
+    <string name="alert_disc_after">نبّهني لو الصندوق فصل أكتر من</string>
 </resources>
