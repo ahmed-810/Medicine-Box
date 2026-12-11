@@ -65,6 +65,9 @@ object DoseAlarms {
         scheduleAll(ctx)
     }
 
+    /** عدد الجرعات المحفوظ من آخر مرة اتصلنا فيها بالصندوق (0 لو لسه ما اتصلناش). */
+    fun savedCount(ctx: Context): Int = prefs(ctx).getInt(KEY_COUNT, 0).coerceAtLeast(0)
+
     /** ميعاد الجرعة (0..3) المحفوظ عند الموبايل: ساعة ودقيقة */
     fun slotTime(ctx: Context, slot: Int): Pair<Int, Int>? = savedSlots(ctx).getOrNull(slot)
 
@@ -176,6 +179,10 @@ class DoseAlarmReceiver : BroadcastReceiver() {
                 val m = parts.getOrNull(1)?.toIntOrNull()
                 if (h != null && m != null) DoseAlarms.scheduleDaily(context, index, h, m)
 
+                // فحص الصلاحية وانتهاء الكورس (بيتبلّغ مرة واحدة لكل حالة)
+                MedStore.checkDaily(context)
+                KhafagyWidgets.updateAll(context)
+
                 // لو الصندوق متصل، هو اللي بيبلّغ بالجرعة، فمنكرّرش الإشعار
                 if (BoxRepository.isConnectedNow()) return
 
@@ -221,5 +228,7 @@ class DoseActionReceiver : BroadcastReceiver() {
 class DoseBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         DoseAlarms.scheduleAll(context)
+        MedStore.checkDaily(context)
+        KhafagyWidgets.updateAll(context)
     }
 }

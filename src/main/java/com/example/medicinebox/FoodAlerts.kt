@@ -58,7 +58,8 @@ object FoodAlerts {
         }
     }
 
-    private fun nextAt(hour: Int, minute: Int, offsetMin: Int): Long {
+    /** أقرب ميعاد تنبيه في يوم الدواء فيه مطلوب (حسب الجدول والكورس)، أو null لو مفيش خلال شهرين. */
+    private fun nextAt(hour: Int, minute: Int, offsetMin: Int, m: Medicine): Long? {
         val c = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour)
             set(Calendar.MINUTE, minute)
@@ -67,7 +68,15 @@ object FoodAlerts {
             add(Calendar.MINUTE, -offsetMin)
             if (timeInMillis <= System.currentTimeMillis() + 1000) add(Calendar.DAY_OF_YEAR, 1)
         }
-        return c.timeInMillis
+
+        repeat(62) {
+            // اليوم المهم هو يوم الجرعة نفسها مش يوم التنبيه
+            val doseDay = MedStore.epochDay(c.timeInMillis + offsetMin * 60_000L)
+            if (m.isActiveOn(doseDay)) return c.timeInMillis
+            c.add(Calendar.DAY_OF_YEAR, 1)
+        }
+
+        return null
     }
 
     /** يلغي كل التنبيهات القديمة ويضبط الجديدة حسب الأدوية ومواعيد الجرعات الحالية. */
@@ -99,12 +108,16 @@ object FoodAlerts {
 
             if (m.instruction == 1) {
                 val rc = code(m, KIND_DONT_EAT)
-                setAlarm(ctx, nextAt(h, mi, WARN_LEAD_MIN), pending(ctx, rc, KIND_DONT_EAT, m.name, time, m.foodMin))
-                used.add(rc.toString())
+                nextAt(h, mi, WARN_LEAD_MIN, m)?.let { at ->
+                    setAlarm(ctx, at, pending(ctx, rc, KIND_DONT_EAT, m.name, time, m.foodMin))
+                    used.add(rc.toString())
+                }
             } else {
                 val rc = code(m, KIND_EAT_NOW)
-                setAlarm(ctx, nextAt(h, mi, m.foodMin), pending(ctx, rc, KIND_EAT_NOW, m.name, time, m.foodMin))
-                used.add(rc.toString())
+                nextAt(h, mi, m.foodMin, m)?.let { at ->
+                    setAlarm(ctx, at, pending(ctx, rc, KIND_EAT_NOW, m.name, time, m.foodMin))
+                    used.add(rc.toString())
+                }
             }
         }
 
@@ -113,7 +126,8 @@ object FoodAlerts {
 
     /** لما جرعة تتاخد: الأدوية "قبل الأكل" في الخانة دي تبدأ فترة الانتظار. */
     fun onTaken(ctx: Context, doseNumber: Int) {
-        MedStore.forSlot(doseNumber - 1).filter { it.instruction == 1 }.forEach { m ->
+        val today = MedStore.epochDay()
+        MedStore.forSlot(doseNumber - 1).filter { it.instruction == 1 && it.isActiveOn(today) }.forEach { m ->
             val readyAt = System.currentTimeMillis() + m.foodMin * 60_000L
             val readyTime = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(readyAt)
 

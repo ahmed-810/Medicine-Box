@@ -52,6 +52,9 @@ object ThemeStore {
             .edit()
             .putString(KEY, value.key)
             .apply()
+
+        // الويدجت تتبع نفس الوضع (نهاري / ليلي)
+        KhafagyWidgets.updateAll(context)
     }
 }
 

@@ -71,8 +71,42 @@ data class Medicine(
     // 0 = مفيش صورة، غير كده رقم بيتغيّر مع كل صورة جديدة (لتحديث الكاش)
     val photoRev: Long = 0,
     // المادة الفعالة (من قاعدة الأدوية لو الاسم اتاخد منها)
-    val ingredient: String = ""
+    val ingredient: String = "",
+    // الجدول: 0 كل يوم، 1 أيام معينة (daysMask)، 2 كل N يوم (everyN)
+    val schedType: Int = 0,
+    // بت لكل يوم: 0 الأحد ... 6 السبت (127 = كل الأيام)
+    val daysMask: Int = 127,
+    val everyN: Int = 2,
+    // أول يوم في الجدول/الكورس (رقم اليوم من 1970)، بيتحدد عند الحفظ، 0 = لسه
+    val startDay: Long = 0,
+    // مدة الكورس بالأيام، 0 = مفتوح
+    val courseDays: Int = 0,
+    // تاريخ الصلاحية: سنة*100+شهر (مثلًا 202706 = يونيو 2027)، 0 = مش محدد
+    val expiryYm: Int = 0
 )
+
+const val SCHED_DAILY = 0
+const val SCHED_WEEKDAYS = 1
+const val SCHED_EVERY_N = 2
+
+/** هل الدواء ده مطلوب في اليوم ده (رقم اليوم من 1970)؟ بيراعي الكورس والجدول. */
+fun Medicine.isActiveOn(day: Long): Boolean {
+    if (courseDays > 0 && startDay > 0) {
+        if (day < startDay || day > startDay + courseDays - 1) return false
+    }
+
+    return when (schedType) {
+        SCHED_WEEKDAYS -> ((daysMask shr MedStore.weekday(day)) and 1) == 1
+        SCHED_EVERY_N ->
+            if (everyN <= 1 || startDay <= 0) true
+            else day >= startDay && (day - startDay) % everyN == 0L
+        else -> true
+    }
+}
+
+/** آخر يوم في الكورس (null لو الكورس مفتوح أو لسه ما بدأش). */
+fun Medicine.courseLastDay(): Long? =
+    if (courseDays > 0 && startDay > 0) startDay + courseDays - 1 else null
 
 object MedStore {
 
@@ -104,7 +138,13 @@ object MedStore {
                         lowDays = o.optInt("lowDays", 3),
                         foodMin = o.optInt("foodMin", 30),
                         photoRev = o.optLong("photoRev", 0),
-                        ingredient = o.optString("ingredient", "")
+                        ingredient = o.optString("ingredient", ""),
+                        schedType = o.optInt("schedType", 0),
+                        daysMask = o.optInt("daysMask", 127),
+                        everyN = o.optInt("everyN", 2).coerceAtLeast(2),
+                        startDay = o.optLong("startDay", 0),
+                        courseDays = o.optInt("courseDays", 0),
+                        expiryYm = o.optInt("expiryYm", 0)
                     )
                 )
             }
@@ -120,6 +160,8 @@ object MedStore {
                     .put("instruction", m.instruction).put("slot", m.slot)
                     .put("pillsLeft", m.pillsLeft).put("perDose", m.perDose)
                     .put("lowDays", m.lowDays).put("foodMin", m.foodMin).put("photoRev", m.photoRev).put("ingredient", m.ingredient)
+                    .put("schedType", m.schedType).put("daysMask", m.daysMask).put("everyN", m.everyN)
+                    .put("startDay", m.startDay).put("courseDays", m.courseDays).put("expiryYm", m.expiryYm)
             )
         }
         prefs(ctx).edit().putString("list", arr.toString()).apply()
@@ -130,6 +172,7 @@ object MedStore {
         if (i >= 0) items[i] = m else items.add(m)
         persist(ctx)
         FoodAlerts.scheduleAll(ctx)
+        checkDaily(ctx)
     }
 
     fun delete(ctx: Context, id: Long) {
@@ -142,15 +185,102 @@ object MedStore {
     /** كل الأدوية المربوطة بخانة (0..3) */
     fun forSlot(slot: Int): List<Medicine> = items.filter { it.slot == slot }
 
+    /** أسماء أدوية الخانة المطلوبة النهارده (اللي مش في جدول النهارده مش بتظهر). */
     fun namesForSlot(slot: Int): String =
-        forSlot(slot).joinToString(" • ") { it.name }
+        forSlot(slot).filter { it.isActiveOn(epochDay()) }.joinToString(" • ") { it.name }
+
+    // ---------- أدوات التاريخ (من غير java.time عشان minSdk 24) ----------
+
+    /** رقم اليوم (من 1970) بالتوقيت المحلي للوقت ده. */
+    fun epochDay(millis: Long = System.currentTimeMillis()): Long =
+        (millis + java.util.TimeZone.getDefault().getOffset(millis)) / 86_400_000L
+
+    /** يوم الأسبوع لرقم يوم: 0 الأحد ... 6 السبت (1/1/1970 كان خميس). */
+    fun weekday(epochDay: Long): Int = (((epochDay + 4) % 7) + 7).toInt() % 7
+
+    /** رقم آخر يوم في شهر الصلاحية (ym = سنة*100+شهر). */
+    fun expiryLastDay(ym: Int): Long {
+        val c = java.util.Calendar.getInstance()
+        c.clear()
+        c.set(ym / 100, (ym % 100) - 1, 1, 12, 0, 0)
+        c.set(java.util.Calendar.DAY_OF_MONTH, c.getActualMaximum(java.util.Calendar.DAY_OF_MONTH))
+        return epochDay(c.timeInMillis)
+    }
+
+    fun expiryText(ym: Int): String = String.format(java.util.Locale.US, "%02d/%d", ym % 100, ym / 100)
+
+    /** قبل انتهاء الصلاحية بكام يوم نبعت تنبيه */
+    const val EXPIRY_WARN_DAYS = 30
+
+    /**
+     * فحص يومي للصلاحية وانتهاء الكورس. بيتنادى من منبّه الجرعة اليومي وعند فتح التطبيق
+     * وبعد إعادة تشغيل الموبايل وبعد حفظ أي دواء. كل حالة بتتبلّغ مرة واحدة بس.
+     */
+    fun checkDaily(ctx: Context) {
+        init(ctx)
+        Notifier.createChannels(ctx)
+
+        val today = epochDay()
+        val p = prefs(ctx)
+
+        items.toList().forEach { m ->
+            // ---- الصلاحية ----
+            if (m.expiryYm > 0) {
+                val left = expiryLastDay(m.expiryYm) - today
+                val stage = when {
+                    left < 0 -> 2
+                    left <= EXPIRY_WARN_DAYS -> 1
+                    else -> 0
+                }
+                val key = "exp_" + m.id
+                val mark = m.expiryYm.toString() + ":" + stage
+
+                if (stage > 0 && p.getString(key, null) != mark) {
+                    p.edit().putString(key, mark).apply()
+                    val id = 7000 + (m.id % 500).toInt()
+
+                    if (stage == 2) {
+                        Notifier.notifyAlert(
+                            ctx, id,
+                            ctx.tr(R.string.notif_expired_title),
+                            ctx.tr(R.string.notif_expired_text, m.name, expiryText(m.expiryYm))
+                        )
+                    } else {
+                        Notifier.notifyAlert(
+                            ctx, id,
+                            ctx.tr(R.string.notif_expiry_soon_title),
+                            ctx.tr(R.string.notif_expiry_soon_text, m.name, expiryText(m.expiryYm), left.toString())
+                        )
+                    }
+                }
+            }
+
+            // ---- انتهاء الكورس ----
+            val last = m.courseLastDay()
+            if (last != null && today > last) {
+                val key = "course_" + m.id
+                val mark = m.startDay.toString() + ":" + m.courseDays
+
+                if (p.getString(key, null) != mark) {
+                    p.edit().putString(key, mark).apply()
+                    Notifier.notifyAlert(
+                        ctx, 7600 + (m.id % 500).toInt(),
+                        ctx.tr(R.string.notif_course_done_title),
+                        ctx.tr(R.string.notif_course_done_text, m.name)
+                    )
+                }
+            }
+        }
+    }
 
     /** بيتنادى لما الصندوق يبلّغ إن الجرعة اتاخدت: بينقّص الحبوب وبيبعت تنبيه لو قربت تخلص */
     fun onTaken(ctx: Context, doseNumber: Int) {
         val slot = doseNumber - 1
         var changed = false
+        val today = epochDay()
 
-        forSlot(slot).forEach { m ->
+        // الدوا اللي مش في جدول النهارده (أو كورسه خلص) ما بيتخصمش
+        forSlot(slot).filter { it.isActiveOn(today) }.forEach { m ->
             val left = (m.pillsLeft - m.perDose).coerceAtLeast(0)
             if (left != m.pillsLeft) {
                 val updated = m.copy(pillsLeft = left)
@@ -501,6 +631,52 @@ private fun MedCard(m: Medicine, onClick: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
                 color = if (low) k.gold else k.text
             )
+
+            // الجدول (لو مش كل يوم)
+            // (stringResource لازم يتنادى جوه Composable، فنجهّز أسماء الأيام الأول)
+            val dayLabels = listOf(
+                R.string.day_sun, R.string.day_mon, R.string.day_tue, R.string.day_wed,
+                R.string.day_thu, R.string.day_fri, R.string.day_sat
+            ).map { stringResource(it) }
+
+            when (m.schedType) {
+                SCHED_WEEKDAYS -> Text(
+                    stringResource(
+                        R.string.card_sched_days,
+                        (0..6).filter { ((m.daysMask shr it) and 1) == 1 }
+                            .joinToString("، ") { dayLabels[it] }
+                    ),
+                    fontSize = 12.sp, color = k.muted
+                )
+                SCHED_EVERY_N -> Text(
+                    stringResource(R.string.card_sched_every, m.everyN.toString()),
+                    fontSize = 12.sp, color = k.muted
+                )
+            }
+
+            // الكورس
+            val lastDay = m.courseLastDay()
+            if (lastDay != null) {
+                val daysLeft = lastDay - MedStore.epochDay() + 1
+                Text(
+                    if (daysLeft <= 0) stringResource(R.string.card_course_done)
+                    else stringResource(R.string.card_course_left, daysLeft.toString()),
+                    fontSize = 12.sp,
+                    color = if (daysLeft <= 0) k.gold else k.muted
+                )
+            }
+
+            // الصلاحية
+            if (m.expiryYm > 0) {
+                val expLeft = MedStore.expiryLastDay(m.expiryYm) - MedStore.epochDay()
+                Text(
+                    if (expLeft < 0) stringResource(R.string.card_expired, MedStore.expiryText(m.expiryYm))
+                    else stringResource(R.string.card_expiry, MedStore.expiryText(m.expiryYm)),
+                    fontSize = 12.sp,
+                    fontWeight = if (expLeft <= MedStore.EXPIRY_WARN_DAYS) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (expLeft <= MedStore.EXPIRY_WARN_DAYS) k.gold else k.muted
+                )
+            }
         }
     }
 }
@@ -673,6 +849,19 @@ private fun MedEditScreen(
     var slot by remember { mutableStateOf(initial.slot) }
     var foodMin by remember { mutableStateOf(initial.foodMin) }
     var ingredient by remember { mutableStateOf(initial.ingredient) }
+    var schedType by remember { mutableStateOf(initial.schedType) }
+    var daysMask by remember { mutableStateOf(initial.daysMask) }
+    var everyN by remember { mutableStateOf(initial.everyN) }
+    var courseDays by remember { mutableStateOf(initial.courseDays) }
+    val nowCal = remember { java.util.Calendar.getInstance() }
+    val thisYear = nowCal.get(java.util.Calendar.YEAR)
+    var expiryOn by remember { mutableStateOf(initial.expiryYm > 0) }
+    var expMonth by remember {
+        mutableStateOf(if (initial.expiryYm > 0) initial.expiryYm % 100 else nowCal.get(java.util.Calendar.MONTH) + 1)
+    }
+    var expYear by remember {
+        mutableStateOf(if (initial.expiryYm > 0) initial.expiryYm / 100 else thisYear + 1)
+    }
     var newPhoto by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var removePhoto by remember { mutableStateOf(false) }
     var suggestions by remember { mutableStateOf<List<DrugHit>>(emptyList()) }
@@ -795,8 +984,21 @@ private fun MedEditScreen(
                     rev = 0L
                 }
             }
+            val today = MedStore.epochDay()
+            // لو الجدول أو الكورس اتغيّر (أو أول مرة) العدّ بيبدأ من النهارده
+            val restart = initial.startDay <= 0L ||
+                schedType != initial.schedType ||
+                everyN != initial.everyN ||
+                courseDays != initial.courseDays
+
             onSave(
                 initial.copy(
+                    schedType = schedType,
+                    daysMask = daysMask,
+                    everyN = everyN,
+                    courseDays = courseDays,
+                    startDay = if (restart) today else initial.startDay,
+                    expiryYm = if (expiryOn) expYear * 100 + expMonth else 0,
                     name = name.trim(),
                     dose = dose.trim(),
                     instruction = instr,
@@ -1018,6 +1220,67 @@ private fun MedEditScreen(
                         IconChip(R.drawable.ic_ban, stringResource(R.string.slot_none), slot < 0) { slot = -1 }
                         (0..3).forEach { i ->
                             IconChip(null, (i + 1).toString(), slot == i) { slot = i }
+                        }
+                    }
+                }
+
+                // ---------- الجدول والكورس ----------
+                SectionCard(R.drawable.ic_clock, stringResource(R.string.f_schedule)) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconChip(null, stringResource(R.string.sched_daily), schedType == SCHED_DAILY) {
+                            schedType = SCHED_DAILY
+                        }
+                        IconChip(null, stringResource(R.string.sched_days), schedType == SCHED_WEEKDAYS) {
+                            schedType = SCHED_WEEKDAYS
+                        }
+                        IconChip(null, stringResource(R.string.sched_every), schedType == SCHED_EVERY_N) {
+                            schedType = SCHED_EVERY_N
+                        }
+                    }
+
+                    if (schedType == SCHED_WEEKDAYS) {
+                        val dayNames = listOf(
+                            R.string.day_sun, R.string.day_mon, R.string.day_tue, R.string.day_wed,
+                            R.string.day_thu, R.string.day_fri, R.string.day_sat
+                        )
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            (0..6).forEach { d ->
+                                val on = ((daysMask shr d) and 1) == 1
+                                IconChip(null, stringResource(dayNames[d]), on) {
+                                    val next = daysMask xor (1 shl d)
+                                    // لازم يفضل يوم واحد على الأقل
+                                    if ((next and 127) != 0) daysMask = next and 127
+                                }
+                            }
+                        }
+                    }
+
+                    if (schedType == SCHED_EVERY_N) {
+                        NumberStepper(stringResource(R.string.f_every_n), everyN, 2, 30) { everyN = it }
+                    }
+
+                    NumberStepper(stringResource(R.string.f_course_days), courseDays, 0, 365) { courseDays = it }
+
+                    Text(stringResource(R.string.sched_hint), fontSize = 12.sp, color = k.muted)
+                }
+
+                // ---------- تاريخ الصلاحية ----------
+                SectionCard(R.drawable.ic_clock, stringResource(R.string.f_expiry)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconChip(null, stringResource(R.string.expiry_none), !expiryOn) { expiryOn = false }
+                        IconChip(null, stringResource(R.string.expiry_set), expiryOn) { expiryOn = true }
+                    }
+
+                    if (expiryOn) {
+                        NumberStepper(stringResource(R.string.f_exp_month), expMonth, 1, 12) { expMonth = it }
+                        NumberStepper(stringResource(R.string.f_exp_year), expYear, thisYear - 2, thisYear + 20) {
+                            expYear = it
                         }
                     }
                 }

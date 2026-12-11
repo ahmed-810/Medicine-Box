@@ -121,15 +121,34 @@ object PdfExport {
             y = cb + 40f
         }
 
-        // الجدول
+        // الجدول: الجرعة | الحالة | الوقت | الأدوية
+        // (الأعمدة متماثلة: عربي بيبدأ من اليمين وإنجليزي من الشمال)
+        val cols = if (rtl) listOf(W - M - 8f, W - M - 110f, W - M - 200f, W - M - 270f)
+        else listOf(M + 8f, M + 110f, M + 200f, M + 270f)
+        val medsWidth = W - 2 * M - 270f - 8f
+
+        MedStore.init(context)
+        val reportDay = parseDay(date)
+
+        fun medsFor(dose: Int): String {
+            val inSlot = MedStore.forSlot(dose - 1)
+            val shown = if (reportDay != null) inSlot.filter { it.isActiveOn(reportDay) } else inSlot
+            return shown.joinToString("، ") { it.name }
+        }
+
+        fun fit(s: String, p: Paint, maxW: Float): String {
+            val n = p.breakText(s, true, maxW, null)
+            return if (n < s.length) s.take((n - 1).coerceAtLeast(0)) + "…" else s
+        }
+
         fun header(yy: Float) {
             c.drawRect(M, yy - 16f, W - M, yy + 8f, Paint().apply { this.color = navy })
             val hp = paint(12f, Color.WHITE, true)
-            val cols = if (rtl) listOf(W - M - 8f, W - M - 150f, M + 90f) else listOf(M + 8f, M + 150f, W - M - 90f)
             hp.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
             c.drawText(context.tr(R.string.pdf_col_dose), cols[0], yy, hp)
             c.drawText(context.tr(R.string.pdf_col_status), cols[1], yy, hp)
             c.drawText(context.tr(R.string.pdf_col_time), cols[2], yy, hp)
+            c.drawText(context.tr(R.string.pdf_col_med), cols[3], yy, hp)
         }
         header(y)
         y += 28f
@@ -147,14 +166,21 @@ object PdfExport {
             if (i % 2 == 0) c.drawRect(M, y - 16f, W - M, y + 8f, Paint().apply { color = Color.parseColor("#F7F9FC") })
             val rp = paint(12f, navy)
             val sp = paint(12f, if (h.taken) green else red, true)
-            val cols = if (rtl) listOf(W - M - 8f, W - M - 150f, M + 90f) else listOf(M + 8f, M + 150f, W - M - 90f)
+            val mp = paint(11f, navy)
             rp.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
             sp.textAlign = rp.textAlign
+            mp.textAlign = rp.textAlign
             c.drawText(context.tr(R.string.dose_n, h.dose.toString()), cols[0], y, rp)
             c.drawText(context.tr(if (h.taken) R.string.history_taken else R.string.history_missed), cols[1], y, sp)
             c.drawText(h.time, cols[2], y, rp)
+            c.drawText(fit(medsFor(h.dose), mp, medsWidth), cols[3], y, mp)
             y += 26f
         }
+
+        // ملاحظة: الأسماء حسب ربط الخانات بالأدوية وقت إنشاء التقرير
+        val notePaint = paint(9f, grey)
+        notePaint.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
+        c.drawText(context.tr(R.string.pdf_meds_note), if (rtl) W - M else M, H - 24f, notePaint)
 
         doc.finishPage(page)
 
@@ -165,6 +191,19 @@ object PdfExport {
         doc.close()
 
         return FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+    }
+
+    /** "yyyy-mm-dd" ← رقم اليوم من 1970، أو null لو التنسيق غريب. */
+    private fun parseDay(date: String): Long? {
+        val p = date.trim().split("-")
+        val y = p.getOrNull(0)?.toIntOrNull() ?: return null
+        val mo = p.getOrNull(1)?.toIntOrNull() ?: return null
+        val d = p.getOrNull(2)?.toIntOrNull() ?: return null
+
+        val c = java.util.Calendar.getInstance()
+        c.clear()
+        c.set(y, mo - 1, d, 12, 0, 0)
+        return MedStore.epochDay(c.timeInMillis)
     }
 
     fun share(context: Context, uri: Uri) {

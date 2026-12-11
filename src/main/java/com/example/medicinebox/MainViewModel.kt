@@ -46,6 +46,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         BoxRepository.init(app)
         MedStore.init(app)
+        MedStore.checkDaily(app)
+        KhafagyWidgets.updateAll(app)
     }
 
     val state: StateFlow<UiState> = BoxRepository.state

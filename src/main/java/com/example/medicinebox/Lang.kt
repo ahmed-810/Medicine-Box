@@ -76,6 +76,7 @@ object LangStore {
         cached = lang
 
         Notifier.createChannels(app)   // يحدّث أسماء قنوات الإشعارات باللغة الجديدة
+        KhafagyWidgets.updateAll(app)  // والويدجت بنفس اللغة
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // أندرويد 13+: نبلّغ النظام بلغة التطبيق (بتتعمل منه إعادة رسم تلقائية)

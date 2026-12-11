@@ -610,6 +610,10 @@ object BoxRepository {
                 // نحفظ المواعيد عند الموبايل ونضبط المنبّهات الاحتياطية
                 DoseAlarms.update(app, count, slots)
 
+                // الويدجت: الجرعات المعلّقة دلوقتي
+                WidgetData.savePending(app, newPending)
+                KhafagyWidgets.updateAll(app)
+
                 // آخر خانة في STATUS: ساعة الصندوق (yyyy-mm-dd hh:mm:ss)
                 val boxTime = p.getOrNull(12)?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -650,6 +654,9 @@ object BoxRepository {
                     MedStore.onTaken(app, n.toIntOrNull() ?: 0)
                     FoodAlerts.onTaken(app, n.toIntOrNull() ?: 0)
                 }
+
+                WidgetData.onEvent(app, p[1], n.trim().toIntOrNull() ?: 0)
+                KhafagyWidgets.updateAll(app)
 
                 if (p[1] == "TAKEN" || p[1] == "MISSED") client?.send("HISTORY?")
             }
@@ -695,6 +702,8 @@ object BoxRepository {
             "HISTORY_END" -> {
                 val sorted = historyBuffer.sortedByDescending { it.date + it.time }
                 _state.update { it.copy(history = sorted) }
+                WidgetData.saveToday(app, sorted)
+                KhafagyWidgets.updateAll(app)
                 endLoading()
             }
 
