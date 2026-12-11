@@ -220,4 +220,24 @@
     <string name="widget_st_later">Later</string>
     <string name="widget_btn_taken">Done</string>
     <string name="widget_not_connected">The box is not connected. Open the app first.</string>
+    <string name="med_details">Medicine details</string>
+    <string name="info_ingredient">Active ingredient:</string>
+    <string name="info_maker">Manufacturer:</string>
+    <string name="info_class">Class:</string>
+    <string name="info_route">Route:</string>
+    <string name="lbl_indications">Uses</string>
+    <string name="lbl_dosage">Dosage and administration</string>
+    <string name="lbl_contra">Contraindications</string>
+    <string name="lbl_warnings">Warnings and precautions</string>
+    <string name="lbl_adverse">Side effects</string>
+    <string name="lbl_interactions">Drug interactions</string>
+    <string name="lbl_pregnancy">Pregnancy and breastfeeding</string>
+    <string name="lbl_overdose">Overdose</string>
+    <string name="lbl_storage">Storage</string>
+    <string name="info_loading">Loading the leaflet…</string>
+    <string name="info_notfound">No leaflet is available for this medicine in the source. Ask your pharmacist or check the box leaflet.</string>
+    <string name="info_offline">Internet is needed the first time to load the leaflet; after that it stays saved on your phone.</string>
+    <string name="info_retry">Try again</string>
+    <string name="info_source">Source: official U.S. FDA drug labels via openFDA, in English. Data provided by the U.S. Food and Drug Administration (open.fda.gov). The text is unchanged from the source and may differ from the leaflet in a medicine box sold in Egypt.</string>
+    <string name="info_disclaimer">For information only, not a substitute for your doctor or pharmacist. Follow the box leaflet and your doctor\'s instructions.</string>
 </resources>
