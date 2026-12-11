@@ -220,4 +220,24 @@
     <string name="widget_st_later">جاية</string>
     <string name="widget_btn_taken">تم</string>
     <string name="widget_not_connected">الصندوق مش متصل. افتح التطبيق الأول.</string>
+    <string name="med_details">تفاصيل الدواء</string>
+    <string name="info_ingredient">المادة الفعالة:</string>
+    <string name="info_maker">الشركة:</string>
+    <string name="info_class">التصنيف:</string>
+    <string name="info_route">طريقة الاستخدام:</string>
+    <string name="lbl_indications">الاستخدامات</string>
+    <string name="lbl_dosage">الجرعة وطريقة الاستخدام</string>
+    <string name="lbl_contra">موانع الاستعمال</string>
+    <string name="lbl_warnings">تحذيرات واحتياطات</string>
+    <string name="lbl_adverse">الأعراض الجانبية</string>
+    <string name="lbl_interactions">التداخلات الدوائية</string>
+    <string name="lbl_pregnancy">الحمل والرضاعة</string>
+    <string name="lbl_overdose">الجرعة الزائدة</string>
+    <string name="lbl_storage">التخزين</string>
+    <string name="info_loading">بنحمّل النشرة…</string>
+    <string name="info_notfound">مفيش نشرة متاحة للدواء ده في المصدر. اسأل الصيدلي أو ارجع لنشرة العلبة.</string>
+    <string name="info_offline">محتاج إنترنت أول مرة عشان تتحمّل النشرة، وبعد كده بتفضل محفوظة على موبايلك.</string>
+    <string name="info_retry">حاول تاني</string>
+    <string name="info_source">المصدر: نشرات الدواء الرسمية لهيئة الغذاء والدواء الأمريكية (FDA) عبر openFDA، بالإنجليزي. Data provided by the U.S. Food and Drug Administration (open.fda.gov). النص زي ما هو من المصدر، ممكن يختلف عن النشرة اللي في علبة الدواء في مصر.</string>
+    <string name="info_disclaimer">ده مرجع للمعلومات بس، مش بديل لاستشارة الطبيب أو الصيدلي. اتّبع نشرة العلبة وتعليمات طبيبك.</string>
 </resources>
