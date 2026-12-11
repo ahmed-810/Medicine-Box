@@ -168,4 +168,56 @@
     <string name="act_scan">Scan box</string>
     <string name="perm_camera_needed">Camera needs permission. Tap to open settings.</string>
     <string name="f_stock">Stock</string>
+
+    <!-- Medicine schedule, course and expiry -->
+    <string name="f_schedule">Schedule and course</string>
+    <string name="sched_daily">Every day</string>
+    <string name="sched_days">Specific days</string>
+    <string name="sched_every">Every few days</string>
+    <string name="f_every_n">Every how many days</string>
+    <string name="f_course_days">Course length in days (0 = open)</string>
+    <string name="sched_hint">Counting starts the day you save. The box still opens the dose at its time every day; the app ignores this medicine on days outside its schedule (pill count and alerts).</string>
+    <string name="day_sun">Sun</string>
+    <string name="day_mon">Mon</string>
+    <string name="day_tue">Tue</string>
+    <string name="day_wed">Wed</string>
+    <string name="day_thu">Thu</string>
+    <string name="day_fri">Fri</string>
+    <string name="day_sat">Sat</string>
+    <string name="card_sched_days">Days: %1$s</string>
+    <string name="card_sched_every">Every %1$s days</string>
+    <string name="card_course_left">Course: %1$s days left</string>
+    <string name="card_course_done">Course finished</string>
+    <string name="f_expiry">Expiry date</string>
+    <string name="expiry_none">None</string>
+    <string name="expiry_set">Set</string>
+    <string name="f_exp_month">Month</string>
+    <string name="f_exp_year">Year</string>
+    <string name="card_expiry">Expires: %1$s</string>
+    <string name="card_expired">Expired (%1$s)</string>
+    <string name="notif_expiry_soon_title">A medicine is about to expire</string>
+    <string name="notif_expiry_soon_text">%1$s expires %2$s (%3$s days left)</string>
+    <string name="notif_expired_title">Expired medicine</string>
+    <string name="notif_expired_text">%1$s expired %2$s. Do not take it, and ask your pharmacist.</string>
+    <string name="notif_course_done_title">Course finished</string>
+    <string name="notif_course_done_text">The %1$s course is finished.</string>
+    <string name="pdf_col_med">Medicine</string>
+    <string name="pdf_meds_note">Medicine names follow the current slot-to-medicine links when the report was created.</string>
+
+    <!-- Home screen widgets -->
+    <string name="widget_small_name">Next dose</string>
+    <string name="widget_medium_name">Today\'s doses</string>
+    <string name="widget_small_desc">The next dose and its time</string>
+    <string name="widget_medium_desc">Today\'s doses with their status and a Done button</string>
+    <string name="widget_next">Next dose</string>
+    <string name="widget_due_now">Dose is due</string>
+    <string name="widget_tomorrow">First dose tomorrow</string>
+    <string name="widget_all_done">Done for today</string>
+    <string name="widget_no_data">Open the app and connect the box</string>
+    <string name="widget_today">Today\'s doses</string>
+    <string name="widget_st_taken">Taken</string>
+    <string name="widget_st_missed">Missed</string>
+    <string name="widget_st_later">Later</string>
+    <string name="widget_btn_taken">Done</string>
+    <string name="widget_not_connected">The box is not connected. Open the app first.</string>
 </resources>
