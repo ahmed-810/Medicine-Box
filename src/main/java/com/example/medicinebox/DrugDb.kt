@@ -4,7 +4,14 @@ import android.content.Context
 import java.io.BufferedReader
 import java.io.InputStreamReader
 
-data class DrugHit(val nameEn: String, val nameAr: String, val sci: String)
+data class DrugHit(
+    val nameEn: String,
+    val nameAr: String,
+    val sci: String,
+    val maker: String = "",
+    val cls: String = "",
+    val route: String = ""
+)
 
 /** بيقرا سجل CSV كامل (ممكن يمتد على أكتر من سطر لو فيه حقل بين تنصيص وجواه سطر جديد). */
 internal fun BufferedReader.readCsvRecord(): String? {
@@ -72,6 +79,9 @@ object DrugDb {
                 val iEn = cols.indexOf("commercial_name_en")
                 val iAr = cols.indexOf("commercial_name_ar")
                 val iSci = cols.indexOf("scientific_name")
+                val iMaker = cols.indexOf("manufacturer")
+                val iCls = cols.indexOf("drug_class")
+                val iRoute = cols.indexOf("route")
                 if (iEn < 0) return
 
                 val list = ArrayList<DrugHit>(26000)
@@ -86,7 +96,10 @@ object DrugDb {
                             DrugHit(
                                 en,
                                 f.getOrNull(iAr)?.trim().orEmpty(),
-                                f.getOrNull(iSci)?.trim().orEmpty()
+                                f.getOrNull(iSci)?.trim().orEmpty(),
+                                f.getOrNull(iMaker)?.trim().orEmpty(),
+                                f.getOrNull(iCls)?.trim().orEmpty(),
+                                f.getOrNull(iRoute)?.trim().orEmpty()
                             )
                         )
                     }
@@ -157,5 +170,14 @@ object DrugDb {
         val k = name.trim().lowercase()
         val i = keyEn.indexOf(k).takeIf { it >= 0 } ?: keyAr.indexOf(k)
         return if (i >= 0) items[i].sci else ""
+    }
+
+    /** سجل الدواء كامل بالاسم (إنجليزي أو عربي) لو متطابق مع قاعدة الأدوية. */
+    fun find(ctx: Context, name: String): DrugHit? {
+        load(ctx)
+        if (!available) return null
+        val k = name.trim().lowercase()
+        val i = keyEn.indexOf(k).takeIf { it >= 0 } ?: keyAr.indexOf(k)
+        return if (i >= 0) items[i] else null
     }
 }

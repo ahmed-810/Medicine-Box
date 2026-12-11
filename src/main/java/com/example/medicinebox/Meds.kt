@@ -682,7 +682,7 @@ private fun MedCard(m: Medicine, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RoundIconButton(
+internal fun RoundIconButton(
     res: Int,
     desc: String,
     gold: Boolean = false,
@@ -742,6 +742,7 @@ private fun ActionTile(res: Int, label: String, busy: Boolean = false, onClick: 
 private fun SectionCard(
     icon: Int,
     title: String,
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val k = LocalKhafagy.current
@@ -754,6 +755,10 @@ private fun SectionCard(
                     contentAlignment = Alignment.Center
                 ) { KIcon(icon, k.accent, 18.dp) }
                 Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.text)
+                if (trailing != null) {
+                    Spacer(Modifier.weight(1f))
+                    trailing()
+                }
             }
             content()
         }
@@ -869,6 +874,7 @@ private fun MedEditScreen(
     var scanning by remember { mutableStateOf(false) }
     var scanMsg by remember { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var showInfo by remember { mutableStateOf(false) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = k.text,
@@ -1138,7 +1144,22 @@ private fun MedEditScreen(
                 }
 
                 // ---------- الاسم والجرعة ----------
-                SectionCard(R.drawable.ic_pill, stringResource(R.string.f_name)) {
+                SectionCard(
+                    R.drawable.ic_pill,
+                    stringResource(R.string.f_name),
+                    trailing = {
+                        val canOpen = name.isNotBlank()
+                        Box(
+                            Modifier
+                                .size(36.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(if (canOpen) k.accentSoft else k.surface2)
+                                .clickable(enabled = canOpen) { showInfo = true }
+                                .androidx_semantics(stringResource(R.string.med_details)),
+                            contentAlignment = Alignment.Center
+                        ) { KIcon(R.drawable.ic_more_vert, if (canOpen) k.gold else k.muted, 20.dp) }
+                    }
+                ) {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it; ingredient = "" },
@@ -1191,7 +1212,7 @@ private fun MedEditScreen(
                 }
 
                 // ---------- الأكل ----------
-                SectionCard(R.drawable.ic_utensils, stringResource(R.string.f_instruction)) {
+                SectionCard(R.drawable.ic_clipboard_list, stringResource(R.string.f_instruction)) {
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1212,7 +1233,7 @@ private fun MedEditScreen(
                 }
 
                 // ---------- الجرعة في الصندوق ----------
-                SectionCard(R.drawable.ic_clock, stringResource(R.string.f_slot)) {
+                SectionCard(R.drawable.ic_grid, stringResource(R.string.f_slot)) {
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1225,7 +1246,7 @@ private fun MedEditScreen(
                 }
 
                 // ---------- الجدول والكورس ----------
-                SectionCard(R.drawable.ic_clock, stringResource(R.string.f_schedule)) {
+                SectionCard(R.drawable.ic_calendar, stringResource(R.string.f_schedule)) {
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1271,7 +1292,7 @@ private fun MedEditScreen(
                 }
 
                 // ---------- تاريخ الصلاحية ----------
-                SectionCard(R.drawable.ic_clock, stringResource(R.string.f_expiry)) {
+                SectionCard(R.drawable.ic_calendar_x, stringResource(R.string.f_expiry)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconChip(null, stringResource(R.string.expiry_none), !expiryOn) { expiryOn = false }
                         IconChip(null, stringResource(R.string.expiry_set), expiryOn) { expiryOn = true }
@@ -1286,7 +1307,7 @@ private fun MedEditScreen(
                 }
 
                 // ---------- المخزون ----------
-                SectionCard(R.drawable.ic_pill, stringResource(R.string.f_stock)) {
+                SectionCard(R.drawable.ic_package, stringResource(R.string.f_stock)) {
                     OutlinedTextField(
                         value = pills,
                         onValueChange = { pills = it.filter(Char::isDigit).take(4) },
@@ -1320,6 +1341,10 @@ private fun MedEditScreen(
 
                 Spacer(Modifier.height(24.dp).navigationBarsPadding())
             }
+        }
+
+        if (showInfo) {
+            DrugDetailsScreen(name.trim(), ingredient) { showInfo = false }
         }
     }
 }
