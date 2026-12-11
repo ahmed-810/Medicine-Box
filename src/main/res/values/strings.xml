@@ -168,4 +168,56 @@
     <string name="act_scan">قراءة العلبة</string>
     <string name="perm_camera_needed">الكاميرا محتاجة إذن. اضغط لفتح الإعدادات.</string>
     <string name="f_stock">المخزون</string>
+
+    <!-- جدول الدواء والكورس والصلاحية -->
+    <string name="f_schedule">الجدول والكورس</string>
+    <string name="sched_daily">كل يوم</string>
+    <string name="sched_days">أيام معينة</string>
+    <string name="sched_every">كل عدة أيام</string>
+    <string name="f_every_n">كل كام يوم</string>
+    <string name="f_course_days">مدة الكورس بالأيام (0 = مفتوح)</string>
+    <string name="sched_hint">العدّ بيبدأ من يوم الحفظ. الصندوق بيفتح الجرعة في ميعادها كل يوم، والتطبيق هو اللي بيتجاهل الدوا في الأيام اللي مش في جدوله (العدّاد والتنبيهات).</string>
+    <string name="day_sun">الأحد</string>
+    <string name="day_mon">الاثنين</string>
+    <string name="day_tue">الثلاثاء</string>
+    <string name="day_wed">الأربعاء</string>
+    <string name="day_thu">الخميس</string>
+    <string name="day_fri">الجمعة</string>
+    <string name="day_sat">السبت</string>
+    <string name="card_sched_days">الأيام: %1$s</string>
+    <string name="card_sched_every">كل %1$s يوم</string>
+    <string name="card_course_left">الكورس: باقي %1$s يوم</string>
+    <string name="card_course_done">الكورس خلص</string>
+    <string name="f_expiry">تاريخ الصلاحية</string>
+    <string name="expiry_none">بدون</string>
+    <string name="expiry_set">تحديد</string>
+    <string name="f_exp_month">الشهر</string>
+    <string name="f_exp_year">السنة</string>
+    <string name="card_expiry">الصلاحية: %1$s</string>
+    <string name="card_expired">منتهي الصلاحية (%1$s)</string>
+    <string name="notif_expiry_soon_title">صلاحية دواء قربت تخلص</string>
+    <string name="notif_expiry_soon_text">%1$s صلاحيته بتنتهي %2$s (باقي %3$s يوم)</string>
+    <string name="notif_expired_title">دواء منتهي الصلاحية</string>
+    <string name="notif_expired_text">%1$s انتهت صلاحيته %2$s. ما تاخدوش واسأل الصيدلي.</string>
+    <string name="notif_course_done_title">الكورس خلص</string>
+    <string name="notif_course_done_text">كورس %1$s خلص.</string>
+    <string name="pdf_col_med">الدواء</string>
+    <string name="pdf_meds_note">أسماء الأدوية حسب ربط الخانات بالأدوية وقت إنشاء التقرير.</string>
+
+    <!-- ويدجت الشاشة الرئيسية -->
+    <string name="widget_small_name">الجرعة الجاية</string>
+    <string name="widget_medium_name">جرعات النهارده</string>
+    <string name="widget_small_desc">الجرعة الجاية ووقتها</string>
+    <string name="widget_medium_desc">جرعات النهارده وحالة كل واحدة، وزرار تم</string>
+    <string name="widget_next">الجرعة الجاية</string>
+    <string name="widget_due_now">حان موعد الدواء</string>
+    <string name="widget_tomorrow">أول جرعة بكرة</string>
+    <string name="widget_all_done">خلّصت جرعات النهارده</string>
+    <string name="widget_no_data">افتح التطبيق واتصل بالصندوق</string>
+    <string name="widget_today">جرعات النهارده</string>
+    <string name="widget_st_taken">تم</string>
+    <string name="widget_st_missed">فاتت</string>
+    <string name="widget_st_later">جاية</string>
+    <string name="widget_btn_taken">تم</string>
+    <string name="widget_not_connected">الصندوق مش متصل. افتح التطبيق الأول.</string>
 </resources>
