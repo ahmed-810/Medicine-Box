@@ -250,4 +250,14 @@
     <string name="dlg_open_gov">Site: %1$s\nAn Egyptian government site (usually the official leaflet).</string>
     <string name="dlg_open_warn">Site: %1$s\nNot an Egyptian government site. Open with care and do not enter personal data.</string>
     <string name="dlg_open">Open</string>
+    <string name="sched_hours">Every X hours</string>
+    <string name="f_every_hours">Every how many hours</string>
+    <string name="card_sched_hours">Every %1$s hours</string>
+    <string name="card_next_dose">Next dose: %1$s</string>
+    <string name="hours_hint">The first dose of the day is at the normal time of the slot. After you take any dose, the next one is counted from the actual time you took it, and the box opens the drawer then (needs Arduino code Ver5). If the box is not connected the phone reminds you, and the box gets the time as soon as it connects.</string>
+    <string name="code_ean">Product barcode: %1$s (%2$s)</string>
+    <string name="code_ean_note">This is only the product number, with no expiry or batch. Read those from the print with the box-reading button.</string>
+    <string name="code_ean_known">This is the same medicine as %1$s that you already have.</string>
+    <string name="country_egypt">GS1 Egypt</string>
+    <string name="country_other">GS1</string>
 </resources>
