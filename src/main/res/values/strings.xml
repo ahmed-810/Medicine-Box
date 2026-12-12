@@ -250,4 +250,14 @@
     <string name="dlg_open_gov">الموقع: %1$s\nموقع حكومي مصري (غالبًا نشرة الدواء الرسمية).</string>
     <string name="dlg_open_warn">الموقع: %1$s\nمش موقع حكومي مصري. افتحه بحذر وما تدخلش أي بيانات.</string>
     <string name="dlg_open">فتح</string>
+    <string name="sched_hours">كل ساعات</string>
+    <string name="f_every_hours">كل كام ساعة</string>
+    <string name="card_sched_hours">كل %1$s ساعات</string>
+    <string name="card_next_dose">الجرعة الجاية: %1$s</string>
+    <string name="hours_hint">أول جرعة في اليوم في ميعاد الخانة العادي. وبعد ما تأخد أي جرعة، الجرعة اللي بعدها بتتحسب بعد المدة دي من وقت الأخذ الفعلي، والصندوق بيفتح الدرج في ميعادها (محتاج كود الأردوينو Ver5). لو الصندوق مش متصل، الموبايل بينبّهك والصندوق بياخد الميعاد أول ما يتصل.</string>
+    <string name="code_ean">باركود المنتج: %1$s (%2$s)</string>
+    <string name="code_ean_note">ده رقم المنتج بس، مفيهوش الصلاحية ولا التشغيلة. اقراهم من الطباعة بزرار قراءة العلبة.</string>
+    <string name="code_ean_known">ده نفس دواء %1$s اللي عندك.</string>
+    <string name="country_egypt">GS1 مصر</string>
+    <string name="country_other">GS1</string>
 </resources>
