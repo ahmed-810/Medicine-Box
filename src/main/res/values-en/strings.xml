@@ -240,4 +240,14 @@
     <string name="info_retry">Try again</string>
     <string name="info_source">Source: official U.S. FDA drug labels via openFDA, in English. Data provided by the U.S. Food and Drug Administration (open.fda.gov). The text is unchanged from the source and may differ from the leaflet in a medicine box sold in Egypt.</string>
     <string name="info_disclaimer">For information only, not a substitute for your doctor or pharmacist. Follow the box leaflet and your doctor\'s instructions.</string>
+    <string name="scan_code_title">Scan the code on the box</string>
+    <string name="scan_code_sub">QR for the official leaflet, or the tracking code (fills expiry)</string>
+    <string name="code_read_exp">Expiry read: %1$s</string>
+    <string name="code_batch">Batch: %1$s</string>
+    <string name="code_unknown">This code is not understood by the app. Try another code on the box.</string>
+    <string name="code_fail">Scanning needs Google Play services on the phone (and internet the first time). You can enter the details by hand.</string>
+    <string name="dlg_open_title">Open the link from the code?</string>
+    <string name="dlg_open_gov">Site: %1$s\nAn Egyptian government site (usually the official leaflet).</string>
+    <string name="dlg_open_warn">Site: %1$s\nNot an Egyptian government site. Open with care and do not enter personal data.</string>
+    <string name="dlg_open">Open</string>
 </resources>
