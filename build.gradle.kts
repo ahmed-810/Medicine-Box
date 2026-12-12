@@ -52,6 +52,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // قراءة النص من صورة علبة الدواء (اللاتيني، على الموبايل)
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // مسح QR وDataMatrix على العلبة (ماسح خدمات جوجل، بدون إذن كاميرا للتطبيق)
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
