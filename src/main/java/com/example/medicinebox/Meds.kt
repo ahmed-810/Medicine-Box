@@ -875,6 +875,8 @@ private fun MedEditScreen(
     var scanMsg by remember { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
+    var codeMsg by remember { mutableStateOf<String?>(null) }
+    var linkToOpen by remember { mutableStateOf<CodeResult.Link?>(null) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = k.text,
@@ -973,6 +975,31 @@ private fun MedEditScreen(
             }
             scanning = false
         }
+    }
+
+    fun scanCode() {
+        CodeScan.start(
+            ctx,
+            onRaw = { raw ->
+                when (val r = CodeScan.decode(raw)) {
+                    is CodeResult.Link -> { codeMsg = null; linkToOpen = r }
+                    is CodeResult.Gs1 -> {
+                        val ym = r.expiryYm
+                        val parts = ArrayList<String>()
+                        if (ym != null) {
+                            expiryOn = true
+                            expYear = (ym / 100).coerceIn(thisYear - 2, thisYear + 20)
+                            expMonth = ym % 100
+                            parts.add(ctx.getString(R.string.code_read_exp, String.format("%02d/%d", ym % 100, ym / 100)))
+                        }
+                        if (r.batch.isNotBlank()) parts.add(ctx.getString(R.string.code_batch, r.batch))
+                        codeMsg = if (parts.isEmpty()) ctx.getString(R.string.code_unknown) else parts.joinToString(" • ")
+                    }
+                    CodeResult.Unknown -> codeMsg = ctx.getString(R.string.code_unknown)
+                }
+            },
+            onFail = { codeMsg = ctx.getString(R.string.code_fail) }
+        )
     }
 
     fun save() {
@@ -1139,6 +1166,29 @@ private fun MedEditScreen(
                         ) {
                             KIcon(R.drawable.ic_settings_gear, k.gold, 18.dp)
                             Text(stringResource(R.string.perm_camera_needed), fontSize = 12.sp, color = k.gold)
+                        }
+                    }
+                }
+
+                // ---------- مسح الكود على العلبة ----------
+                KCard {
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { scanCode() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            IconBadge(R.drawable.ic_qr, k.accentSoft, k.gold)
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.scan_code_title), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.text)
+                                Text(stringResource(R.string.scan_code_sub), fontSize = 12.sp, color = k.muted)
+                            }
+                        }
+                        codeMsg?.let {
+                            Text(it, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), fontSize = 12.sp, color = k.ink2)
                         }
                     }
                 }
@@ -1345,6 +1395,37 @@ private fun MedEditScreen(
 
         if (showInfo) {
             DrugDetailsScreen(name.trim(), ingredient) { showInfo = false }
+        }
+
+        linkToOpen?.let { l ->
+            AlertDialog(
+                onDismissRequest = { linkToOpen = null },
+                containerColor = k.surface,
+                titleContentColor = k.text,
+                textContentColor = k.ink2,
+                title = { Text(stringResource(R.string.dlg_open_title)) },
+                text = {
+                    Text(
+                        stringResource(if (l.egyGov) R.string.dlg_open_gov else R.string.dlg_open_warn, l.host)
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        runCatching {
+                            ctx.startActivity(
+                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l.url))
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                        linkToOpen = null
+                    }) { Text(stringResource(R.string.dlg_open), color = k.gold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { linkToOpen = null }) {
+                        Text(stringResource(R.string.action_cancel), color = k.muted)
+                    }
+                }
+            )
         }
     }
 }
