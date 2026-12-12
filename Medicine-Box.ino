@@ -147,6 +147,10 @@ const unsigned long SERVO_MOVE_TIME_MS = 700;
 unsigned long servoDetachAt[4] = {0, 0, 0, 0};
 bool servoDetachPending[4] = {false, false, false, false};
 
+// One-shot "open this drawer in N minutes" requested by the app (every-X-hours mode).
+// RAM only: the app re-sends the remaining time after every Bluetooth reconnect.
+uint32_t nextInEpoch[4] = {0, 0, 0, 0};
+
 int lastTriggerDay[4] = {-1, -1, -1, -1};
 int lastTriggerMonth[4] = {-1, -1, -1, -1};
 int lastTriggerYear[4] = {-1, -1, -1, -1};
@@ -1223,6 +1227,7 @@ void processBTCommand(char *line) {
     BT.println(F("HISTORY?"));
     BT.println(F("SETCOUNT,n"));
     BT.println(F("SETTIME,index,hour,minute"));
+    BT.println(F("SETIN,index,minutes  (0 = cancel)"));
     BT.println(F("CONFIRM,index"));
     BT.println(F("SETRTC,yyyy,mm,dd,hh,mi,ss"));
     BT.println(F("CALZERO,index  (empty drawer)") );
@@ -1253,6 +1258,28 @@ void processBTCommand(char *line) {
     } else {
 
       BT.println(F("ERR,COUNT_RANGE"));
+    }
+
+    return;
+  }
+
+  // One-shot dose after N minutes (every-X-hours mode, sent by the app)
+
+  if (sscanf(line, "SETIN,%d,%d", &a, &b) == 2) {
+
+    if (a >= 1 && a <= 4 && b >= 0 && b <= 1440) {
+
+      if (b == 0) {
+        nextInEpoch[a - 1] = 0;
+      } else {
+        nextInEpoch[a - 1] = rtcEpoch() + (uint32_t)b * 60UL;
+      }
+
+      BT.println(F("OK,SETIN"));
+
+    } else {
+
+      BT.println(F("ERR,IN_RANGE"));
     }
 
     return;
@@ -1503,6 +1530,15 @@ void checkDoseTimes(const RtcDateTime &now) {
        (uint32_t)now.Minute() * 60UL +
        now.Second());
   uint32_t tomorrowStart = todayStart + 86400UL;
+
+  // One-shot doses requested by the app ("every X hours" mode)
+  for (byte i = 0; i < doseCount; i++) {
+    if (nextInEpoch[i] != 0 && !pending[i] && nowEpoch >= nextInEpoch[i]) {
+      uint32_t due = nextInEpoch[i];
+      nextInEpoch[i] = 0;
+      openServo(i, due);
+    }
+  }
 
   for (byte i = 0; i < doseCount; i++) {
     if (pending[i]) continue;
