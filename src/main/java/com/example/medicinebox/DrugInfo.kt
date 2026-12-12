@@ -237,6 +237,7 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
         DrugInfo.ingredientsOf(raw).ifEmpty { DrugInfo.ingredientsOf(name) }
     }
 
+    val stag = remember { StaggerState() }
     var picked by remember { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
     val current = ingredients.getOrNull(picked)
@@ -251,6 +252,7 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
             .fillMaxSize()
             .background(k.bg)
             .statusBarsPadding()
+            .smoothEnter()
     ) {
         Column(Modifier.fillMaxSize()) {
 
@@ -279,7 +281,7 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
             ) {
 
                 // ---------- بيانات أساسية ----------
-                KCard {
+                Staggered(0, stag) { KCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             IconBadge(R.drawable.ic_pill, k.accentSoft, k.accent)
@@ -296,7 +298,7 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
                         InfoLine(R.string.info_class, hit?.cls.orEmpty())
                         InfoLine(R.string.info_route, hit?.route.orEmpty())
                     }
-                }
+                } }
 
                 // ---------- لو أكتر من مادة فعالة ----------
                 if (ingredients.size > 1) {
@@ -328,12 +330,14 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
                     null -> NoteCard(R.string.info_loading)
 
                     is InfoResult.Ok -> s.sections.forEachIndexed { i, (key, text) ->
-                        LeafletSection(
-                            title = stringResource(DrugInfo.titleRes(key)),
-                            text = text,
-                            startOpen = i == 0,
-                            stateKey = "$current-$key"
-                        )
+                        Staggered(1 + i.coerceAtMost(5), stag) {
+                            LeafletSection(
+                                title = stringResource(DrugInfo.titleRes(key)),
+                                text = text,
+                                startOpen = i == 0,
+                                stateKey = "$current-$key"
+                            )
+                        }
                     }
 
                     InfoResult.NotFound -> NoteCard(R.string.info_notfound)

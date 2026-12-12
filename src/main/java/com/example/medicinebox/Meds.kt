@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -540,10 +542,10 @@ private fun Modifier.androidx_pointer(
     onTransform: (androidx.compose.ui.geometry.Offset, Float) -> Unit
 ): Modifier = this
     .pointerInput(Unit) {
-        androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ -> onTransform(pan, zoom) }
+        detectTransformGestures { _, pan, zoom, _ -> onTransform(pan, zoom) }
     }
     .pointerInput(Unit) {
-        androidx.compose.foundation.gestures.detectTapGestures(
+        detectTapGestures(
             onDoubleTap = { onDoubleTap() },
             onTap = { onTap() }
         )
@@ -568,12 +570,6 @@ fun MedsScreen(onClose: () -> Unit) {
     var viewing by remember { mutableStateOf<Medicine?>(null) }
     val stag = remember { StaggerState() }
 
-    // دخول ناعم للشاشة
-    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        enter.animateTo(1f, androidx.compose.animation.core.tween(300))
-    }
-
     BackHandler { onClose() }
 
     // نحمّل قاعدة الأدوية في الخلفية أول ما الشاشة تفتح عشان ما تعلقش وإنت بتكتب
@@ -589,10 +585,7 @@ fun MedsScreen(onClose: () -> Unit) {
             .fillMaxSize()
             .background(k.bg)
             .statusBarsPadding()
-            .graphicsLayer {
-                alpha = enter.value
-                translationY = (1f - enter.value) * 18.dp.toPx()
-            }
+            .smoothEnter()
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
@@ -997,10 +990,6 @@ private fun MedEditScreen(
     var intervalH by remember { mutableStateOf(initial.intervalHours) }
     var gtin by remember { mutableStateOf(initial.gtin) }
     var viewerBmp by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        enter.animateTo(1f, androidx.compose.animation.core.tween(300))
-    }
     val nowCal = remember { java.util.Calendar.getInstance() }
     val thisYear = nowCal.get(java.util.Calendar.YEAR)
     var expiryOn by remember { mutableStateOf(initial.expiryYm > 0) }
@@ -1225,10 +1214,7 @@ private fun MedEditScreen(
             .background(k.bg)
             .statusBarsPadding()
             .androidx_imePadding()
-            .graphicsLayer {
-                alpha = enter.value
-                translationY = (1f - enter.value) * 18.dp.toPx()
-            }
+            .smoothEnter()
     ) {
         Column(Modifier.fillMaxSize()) {
 
