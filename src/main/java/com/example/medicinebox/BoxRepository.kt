@@ -265,6 +265,7 @@ object BoxRepository {
 
     private val historyBuffer = mutableListOf<HistoryItem>()
     private var batteryLowNotified = false
+    private var intervalSynced = false
 
     /** للمنبّهات اللي بتشتغل من برّه التطبيق (ممكن العملية تكون لسه ما بدأتش). */
     fun isConnectedNow(): Boolean = initialized && _state.value.connected
@@ -415,6 +416,7 @@ object BoxRepository {
             alertJob = null
             Notifier.clearDisconnected(app)
             startKeepAliveService()
+            intervalSynced = false
 
             _state.update { s ->
                 s.copy(
@@ -540,6 +542,14 @@ object BoxRepository {
 
     fun setCount(count: Int) = client?.send("SETCOUNT,$count")
 
+    /** "كل X ساعات": الصندوق يفتح الدرج بعد [minutes] دقيقة (0 = إلغاء). slot من 0 إلى 3 */
+    fun sendSetIn(slot: Int, minutes: Int): Boolean {
+        val c = client ?: return false
+        if (!initialized || !_state.value.connected) return false
+        c.send("SETIN,${slot + 1},$minutes")
+        return true
+    }
+
     /** doseNumber من 1 إلى 4 */
     fun setTime(doseNumber: Int, hour: Int, minute: Int) =
         client?.send("SETTIME,$doseNumber,$hour,$minute")
@@ -610,6 +620,12 @@ object BoxRepository {
                 // نحفظ المواعيد عند الموبايل ونضبط المنبّهات الاحتياطية
                 DoseAlarms.update(app, count, slots)
 
+                // أول STATUS بعد الاتصال: نبعت للصندوق مواعيد "كل X ساعات" المحفوظة
+                if (!intervalSynced) {
+                    intervalSynced = true
+                    IntervalDoses.syncAll(app)
+                }
+
                 // الويدجت: الجرعات المعلّقة دلوقتي
                 WidgetData.savePending(app, newPending)
                 KhafagyWidgets.updateAll(app)
@@ -653,6 +669,7 @@ object BoxRepository {
                 if (p[1] == "TAKEN") {
                     MedStore.onTaken(app, n.toIntOrNull() ?: 0)
                     FoodAlerts.onTaken(app, n.toIntOrNull() ?: 0)
+                    IntervalDoses.onTaken(app, (n.trim().toIntOrNull() ?: 0) - 1)
                 }
 
                 WidgetData.onEvent(app, p[1], n.trim().toIntOrNull() ?: 0)

@@ -15,6 +15,9 @@ sealed class CodeResult {
     /** كود التتبع GS1 DataMatrix: رقم المنتج، الصلاحية (سنة*100+شهر)، التشغيلة */
     data class Gs1(val gtin: String, val expiryYm: Int?, val batch: String) : CodeResult()
 
+    /** باركود خطي للمنتج (EAN/UPC): رقم المنتج بس، من غير صلاحية أو تشغيلة */
+    data class Ean(val code: String, val egypt: Boolean) : CodeResult()
+
     object Unknown : CodeResult()
 }
 
@@ -72,8 +75,38 @@ object CodeScan {
         return if (m in 1..12) y * 100 + m else null
     }
 
+    /** هل الرقم GTIN سليم (8 أو 12 أو 13 أو 14 رقم + رقم تحقق صح)؟ */
+    fun validGtin(code: String): Boolean {
+        if (code.length !in listOf(8, 12, 13, 14) || !code.all { it.isDigit() }) return false
+
+        var sum = 0
+        for (i in 0 until code.length - 1) {
+            val d = code[code.length - 2 - i] - '0'
+            sum += if (i % 2 == 0) d * 3 else d
+        }
+        return (10 - sum % 10) % 10 == code.last() - '0'
+    }
+
+    /** تاريخ الصلاحية من نص مطبوع على العلبة (مثلاً "EXP DATE : 10/2027") كسنة*100+شهر */
+    fun expiryFromText(text: String): Int? {
+        val m = Regex("""EXP[A-Z.\s]*[:：]?\s*(\d{1,2})\s*[/\-.]\s*(\d{2,4})""", RegexOption.IGNORE_CASE)
+            .find(text) ?: return null
+
+        val month = m.groupValues[1].toInt()
+        var year = m.groupValues[2].toInt()
+        if (year < 100) year += 2000
+        return if (month in 1..12 && year in 2000..2100) year * 100 + month else null
+    }
+
+    /** رقم التشغيلة من نص مطبوع (B.N / BATCH / LOT) */
+    fun batchFromText(text: String): String? =
+        Regex("""(?:B\.?\s?N\.?|BATCH(?:\s*NO\.?)?|LOT)\s*[:：]?\s*([A-Z0-9][A-Z0-9\-]{3,19})""", RegexOption.IGNORE_CASE)
+            .find(text)?.groupValues?.get(1)
+
     fun decode(raw: String): CodeResult {
         val v = raw.trim()
+
+        if (validGtin(v)) return CodeResult.Ean(v, v.startsWith("622"))
 
         if (v.startsWith("https://", ignoreCase = true) || v.startsWith("http://", ignoreCase = true)) {
             val host = runCatching { android.net.Uri.parse(v).host.orEmpty().lowercase() }.getOrDefault("")

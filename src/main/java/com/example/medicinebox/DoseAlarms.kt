@@ -26,6 +26,7 @@ object DoseAlarms {
     const val ACTION_REPEAT = "com.example.medicinebox.DOSE_REPEAT"
     const val ACTION_TAKEN = "com.example.medicinebox.DOSE_TAKEN"
     const val ACTION_SNOOZE = "com.example.medicinebox.DOSE_SNOOZE"
+    const val ACTION_INTERVAL = "com.example.medicinebox.DOSE_INTERVAL"
 
     const val EXTRA_INDEX = "index"
     const val EXTRA_TIME = "time"
@@ -33,6 +34,7 @@ object DoseAlarms {
 
     private const val RC_DAILY = 200
     private const val RC_REPEAT = 300
+    private const val RC_INTERVAL = 400
 
     private fun prefs(ctx: Context) =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -87,6 +89,8 @@ object DoseAlarms {
     fun scheduleAll(ctx: Context) {
         FoodAlerts.scheduleAll(ctx)
 
+        IntervalDoses.rescheduleAlarms(ctx)
+
         val slots = savedSlots(ctx)
 
         for (i in 0 until 4) {
@@ -107,6 +111,15 @@ object DoseAlarms {
         val time = "%02d:%02d".format(hour, minute)
         setAlarm(ctx, c.timeInMillis, pending(ctx, ACTION_DAILY, RC_DAILY + index, index, time, 0))
     }
+
+    // ---------- "كل X ساعات": منبّه الجرعة الجاية ----------
+
+    fun scheduleInterval(ctx: Context, index: Int, atMillis: Long) {
+        val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(atMillis))
+        setAlarm(ctx, atMillis, pending(ctx, ACTION_INTERVAL, RC_INTERVAL + index, index, time, 0))
+    }
+
+    fun cancelInterval(ctx: Context, index: Int) = cancel(ctx, ACTION_INTERVAL, RC_INTERVAL + index, index)
 
     // ---------- التأجيل والتكرار ----------
 
@@ -190,6 +203,14 @@ class DoseAlarmReceiver : BroadcastReceiver() {
                 DoseAlarms.scheduleRepeat(context, index, time, 1)
             }
 
+            DoseAlarms.ACTION_INTERVAL -> {
+                // الجرعة الجاية بنظام "كل X ساعات": لو الصندوق متصل هو اللي بيبلّغ
+                if (BoxRepository.isConnectedNow()) return
+
+                Notifier.notifyDose(context, index + 1, time)
+                DoseAlarms.scheduleRepeat(context, index, time, 1)
+            }
+
             DoseAlarms.ACTION_REPEAT -> {
                 // لو الصندوق متصل وقال إن الجرعة اتاخدت، نبطّل
                 if (BoxRepository.isConnectedNow() && !BoxRepository.isPending(index)) return
@@ -212,6 +233,7 @@ class DoseActionReceiver : BroadcastReceiver() {
             DoseAlarms.ACTION_TAKEN -> {
                 // لو الصندوق متصل نأكّد له الجرعة، وفي كل الأحوال نوقف الإشعار والتكرار
                 if (BoxRepository.isConnectedNow()) BoxRepository.confirm(index)
+                else IntervalDoses.onTaken(context, index)
                 DoseAlarms.cancelRepeat(context, index)
                 Notifier.cancelDose(context, index + 1)
             }

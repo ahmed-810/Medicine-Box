@@ -630,7 +630,7 @@ fun HomeScreen(
                         Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconBadge(R.drawable.ic_pill, k.accentSoft, k.accent)
+                        IconBadge(R.drawable.ic_pill_bottle, k.accentSoft, k.accent)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -801,8 +801,11 @@ fun DoseCard(index: Int, slot: DoseSlot, pending: Boolean, onConfirm: () -> Unit
                     )
                 }
 
+                // لو الخانة بنظام "كل X ساعات" بنعرض ميعاد الجرعة الجاية الفعلي
+                val ivCtx = androidx.compose.ui.platform.LocalContext.current
+                val next = if (pending) null else IntervalDoses.nextDueTime(ivCtx, index)
                 Text(
-                    formatTime(slot.hour, slot.minute),
+                    if (next != null) formatTime(next.first, next.second) else formatTime(slot.hour, slot.minute),
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = k.accent
