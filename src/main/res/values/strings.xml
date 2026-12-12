@@ -240,4 +240,14 @@
     <string name="info_retry">حاول تاني</string>
     <string name="info_source">المصدر: نشرات الدواء الرسمية لهيئة الغذاء والدواء الأمريكية (FDA) عبر openFDA، بالإنجليزي. Data provided by the U.S. Food and Drug Administration (open.fda.gov). النص زي ما هو من المصدر، ممكن يختلف عن النشرة اللي في علبة الدواء في مصر.</string>
     <string name="info_disclaimer">ده مرجع للمعلومات بس، مش بديل لاستشارة الطبيب أو الصيدلي. اتّبع نشرة العلبة وتعليمات طبيبك.</string>
+    <string name="scan_code_title">مسح الكود على العلبة</string>
+    <string name="scan_code_sub">QR للنشرة الرسمية أو كود التتبع (يملّا الصلاحية)</string>
+    <string name="code_read_exp">اتقرا تاريخ الصلاحية: %1$s</string>
+    <string name="code_batch">التشغيلة: %1$s</string>
+    <string name="code_unknown">الكود ده مش مفهوم للتطبيق. جرّب كود تاني على العلبة.</string>
+    <string name="code_fail">المسح محتاج خدمات جوجل بلاي على الموبايل (ومرة أولى بإنترنت). ممكن تدخل البيانات بإيدك.</string>
+    <string name="dlg_open_title">فتح رابط من الكود؟</string>
+    <string name="dlg_open_gov">الموقع: %1$s\nموقع حكومي مصري (غالبًا نشرة الدواء الرسمية).</string>
+    <string name="dlg_open_warn">الموقع: %1$s\nمش موقع حكومي مصري. افتحه بحذر وما تدخلش أي بيانات.</string>
+    <string name="dlg_open">فتح</string>
 </resources>
