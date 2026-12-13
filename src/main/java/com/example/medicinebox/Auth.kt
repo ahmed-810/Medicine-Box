@@ -83,6 +83,7 @@ object AuthRepo {
     }
 
     fun signOut(ctx: Context) {
+        CloudSync.onSignedOut()
         if (available(ctx)) auth().signOut()
         refresh(ctx)
     }
@@ -177,7 +178,10 @@ object AuthRepo {
                 val token = googleToken(activity) ?: error("no token")
                 user.reauthenticate(GoogleAuthProvider.getCredential(token, null)).await()
             }
+            // نمسح بياناتنا من السحابة الأول (القواعد محتاجة الحساب لسه موجود)، وبعدين الحساب نفسه
+            CloudSync.wipe(ctx)
             user.delete().await()
+            CloudSync.onSignedOut()
         }
     }
 

@@ -131,12 +131,17 @@ object MedStore {
         loaded = true
 
         val raw = prefs(ctx).getString("list", null) ?: return
+        items.addAll(parse(raw))
+    }
 
+    /** قراءة قائمة الأدوية من JSON (بتتستخدم للتحميل المحلي واسترجاع السحابة) */
+    fun parse(raw: String): List<Medicine> {
+        val out = ArrayList<Medicine>()
         runCatching {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                items.add(
+                out.add(
                     Medicine(
                         id = o.getLong("id"),
                         name = o.getString("name"),
@@ -161,9 +166,10 @@ object MedStore {
                 )
             }
         }
+        return out
     }
 
-    private fun persist(ctx: Context) {
+    fun toJson(): String {
         val arr = JSONArray()
         items.forEach { m ->
             arr.put(
@@ -177,7 +183,21 @@ object MedStore {
                     .put("intervalHours", m.intervalHours).put("gtin", m.gtin)
             )
         }
-        prefs(ctx).edit().putString("list", arr.toString()).apply()
+        return arr.toString()
+    }
+
+    private fun persist(ctx: Context, sync: Boolean = true) {
+        prefs(ctx).edit().putString("list", toJson()).apply()
+        if (sync) CloudSync.markDirty(ctx)
+    }
+
+    /** استبدال القائمة كلها بنسخة من السحابة (من غير ما نعتبرها تعديل محلي) */
+    fun replaceAll(ctx: Context, list: List<Medicine>) {
+        items.clear()
+        items.addAll(list)
+        persist(ctx, sync = false)
+        FoodAlerts.scheduleAll(ctx)
+        IntervalDoses.refresh(ctx)
     }
 
     fun upsert(ctx: Context, m: Medicine) {
@@ -193,6 +213,7 @@ object MedStore {
         items.removeAll { it.id == id }
         persist(ctx)
         MedImages.delete(ctx, id)
+        CloudSync.onDeleted(id)
         FoodAlerts.scheduleAll(ctx)
         IntervalDoses.refresh(ctx)
     }
@@ -406,6 +427,15 @@ object MedImages {
             android.graphics.Bitmap.CompressFormat.WEBP_LOSSY
         else
             android.graphics.Bitmap.CompressFormat.WEBP
+
+    fun exists(ctx: Context, id: Long): Boolean = file(ctx, id).exists()
+
+    fun bytes(ctx: Context, id: Long): ByteArray? = file(ctx, id).takeIf { it.exists() }?.readBytes()
+
+    fun saveBytes(ctx: Context, id: Long, data: ByteArray) {
+        file(ctx, id).writeBytes(data)
+        cache.evictAll()
+    }
 
     fun delete(ctx: Context, id: Long) {
         file(ctx, id).delete()

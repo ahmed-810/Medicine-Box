@@ -286,6 +286,42 @@ fun AccountCard(onSignIn: () -> Unit) {
             Text(stringResource(R.string.auth_account), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = k.text)
             if (AuthRepo.signedIn) {
                 Text(AuthRepo.email ?: "", color = k.muted, fontSize = 13.sp)
+
+                // ---------- مزامنة السحابة ----------
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        stringResource(R.string.sync_switch),
+                        color = k.text, fontSize = 14.sp, modifier = Modifier.weight(1f)
+                    )
+                    androidx.compose.material3.Switch(
+                        checked = CloudSync.enabled,
+                        onCheckedChange = { CloudSync.setConsent(ctx, it) },
+                        colors = androidx.compose.material3.SwitchDefaults.colors(
+                            checkedTrackColor = k.gold, checkedThumbColor = k.onGold
+                        )
+                    )
+                }
+                if (CloudSync.enabled) {
+                    val st = when (CloudSync.status) {
+                        CloudSync.Status.SYNCING -> stringResource(R.string.sync_status_syncing)
+                        CloudSync.Status.ERROR -> stringResource(R.string.sync_status_error)
+                        CloudSync.Status.OK -> stringResource(
+                            R.string.sync_status_ok,
+                            java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(CloudSync.lastSyncMs))
+                        )
+                        else -> ""
+                    }
+                    if (st.isNotEmpty()) Text(st, color = k.muted, fontSize = 12.sp)
+                    Text(
+                        stringResource(R.string.sync_now),
+                        color = k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                        modifier = Modifier.clickable { CloudSync.syncNow(ctx) }
+                    )
+                }
                 Text(
                     stringResource(R.string.auth_signout),
                     color = k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp,

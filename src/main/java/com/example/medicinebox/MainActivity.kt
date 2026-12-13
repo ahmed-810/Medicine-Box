@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity() {
         LangStore.applySystemLocale(this)
         AuthStore.load(this)
         AuthRepo.refresh(this)
+        CloudSync.init(this)
 
         // نحمّل قاعدة الأدوية والتداخلات في الخلفية من أول فتح التطبيق،
         // عشان شاشة "أدويتي" والبحث يلاقوها جاهزة على الموبايلات البطيئة
@@ -195,6 +196,11 @@ class MainActivity : ComponentActivity() {
                         ) {
                             LoginScreen(onDone = {})
                         }
+                        // المزامنة: بتبدأ لما المستخدم يكون داخل، وبتسأله عن الموافقة أول مرة
+                        LaunchedEffect(AuthRepo.signedIn) {
+                            if (AuthRepo.signedIn) CloudSync.start(ctx)
+                        }
+                        if (introDone && booted) SyncDialogs()
                     }
                 }
             }

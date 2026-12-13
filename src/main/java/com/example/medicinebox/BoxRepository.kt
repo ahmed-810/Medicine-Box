@@ -264,6 +264,21 @@ object BoxRepository {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private val historyBuffer = mutableListOf<HistoryItem>()
+
+    // سجل السحابة (بيتدمج مع سجل الصندوق عشان يفضل موجود حتى لو الصندوق مسحه أو اتغيّر)
+    @Volatile private var cloudHistory: List<HistoryItem> = emptyList()
+
+    private fun mergeHistory(box: List<HistoryItem>, cloud: List<HistoryItem>): List<HistoryItem> {
+        val seen = HashSet<String>()
+        val out = ArrayList<HistoryItem>()
+        (box + cloud).forEach { if (seen.add("${it.date}|${it.time}|${it.dose}")) out.add(it) }
+        return out.sortedByDescending { it.date + it.time }
+    }
+
+    fun setCloudHistory(list: List<HistoryItem>) {
+        cloudHistory = list
+        _state.update { it.copy(history = mergeHistory(it.history, list)) }
+    }
     private var batteryLowNotified = false
     private var intervalSynced = false
 
@@ -723,7 +738,8 @@ object BoxRepository {
 
             "HISTORY_END" -> {
                 val sorted = historyBuffer.sortedByDescending { it.date + it.time }
-                _state.update { it.copy(history = sorted) }
+                _state.update { it.copy(history = mergeHistory(sorted, cloudHistory)) }
+                CloudSync.pushHistory(app, sorted)
                 WidgetData.saveToday(app, sorted)
                 KhafagyWidgets.updateAll(app)
                 endLoading()
