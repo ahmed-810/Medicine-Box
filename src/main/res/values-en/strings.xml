@@ -281,10 +281,19 @@
     <string name="auth_err_email">The email looks wrong</string>
     <string name="auth_err_exists">This email already has an account</string>
     <string name="auth_err_weak">Weak password, use at least 6 characters</string>
-    <string name="auth_err_wrong">Wrong email or password</string>
+    <string name="auth_err_wrong">Wrong email or password, or no account with this email</string>
     <string name="auth_err_many">Too many attempts, try again later</string>
     <string name="auth_err_network">No internet connection</string>
     <string name="auth_err_generic">Something went wrong, try again</string>
     <string name="auth_err_google_setup">Google sign-in is not set up yet</string>
     <string name="ev_confirming">Confirming dose %1$s…</string>
+    <string name="auth_err_not_registered">This account is not registered. Create an account first</string>
+    <string name="auth_create_now">Create a new account</string>
+    <string name="auth_err_recent">For security, sign out and sign in again, then try</string>
+    <string name="auth_delete">Delete account permanently</string>
+    <string name="auth_delete_title">Delete account permanently?</string>
+    <string name="auth_delete_body">Your account will be erased from the server and cannot be restored. Your medicines and history on this phone stay as they are.</string>
+    <string name="auth_delete_confirm">Delete permanently</string>
+    <string name="auth_cancel">Cancel</string>
+    <string name="auth_err_wait">Too many wrong attempts, wait 30 seconds and try again</string>
 </resources>
