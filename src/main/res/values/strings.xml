@@ -296,4 +296,19 @@
     <string name="auth_delete_confirm">احذف نهائيًا</string>
     <string name="auth_cancel">إلغاء</string>
     <string name="auth_err_wait">محاولات غلط كتير، استنى 30 ثانية وحاول تاني</string>
+    <string name="sync_consent_title">مزامنة بياناتك على السحابة؟</string>
+    <string name="sync_consent_what">لو وافقت، هنحفظ نسخة من بياناتك الصحية على سيرفرات Google Firebase: أسماء أدويتك وجرعاتها وجداولها وصور العلب، وسجل الجرعات (اتاخدت أو فاتت). الفايدة إنك تلاقيها زي ما هي لو غيّرت الموبايل.</string>
+    <string name="sync_consent_who">البيانات مربوطة بحسابك ومحدش غيرك يقدر يفتحها. لكن أي حد يعرف الإيميل والباسوورد بتوعك يقدر يدخل ويشوفها ويعدّلها، فما تشاركهمش غير مع حد بتثق فيه.</string>
+    <string name="sync_consent_control">تقدر توقف المزامنة في أي وقت من الإعدادات، وحذف الحساب بيمسح كل بياناتك من السحابة نهائيًا.</string>
+    <string name="sync_consent_yes">موافق وفعّل المزامنة</string>
+    <string name="sync_consent_no">مش دلوقتي</string>
+    <string name="sync_conflict_title">لقينا أدوية على حسابك</string>
+    <string name="sync_conflict_body">حسابك عليه أدوية محفوظة، والموبايل ده فيه أدوية تانية. اختار اللي تعتمده، والتاني هيتستبدل.</string>
+    <string name="sync_conflict_cloud">استرجع من السحابة</string>
+    <string name="sync_conflict_phone">ارفع اللي على الموبايل</string>
+    <string name="sync_switch">مزامنة الأدوية والسجل على السحابة</string>
+    <string name="sync_now">زامن دلوقتي</string>
+    <string name="sync_status_syncing">بنزامن…</string>
+    <string name="sync_status_ok">آخر مزامنة: %1$s</string>
+    <string name="sync_status_error">فشلت المزامنة. اتأكد من النت، ومن إن قاعدة Firestore متفعّلة وقواعدها منشورة.</string>
 </resources>
