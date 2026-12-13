@@ -1,12 +1,40 @@
-// قواعد Firestore الجاهزة للمرحلة 5.3 (المزامنة). مش متفعّلة لسه ومفيش حاجة اتنشرت.
-// الفكرة: كل مستخدم يقرا ويكتب بياناته هو بس، وأي حاجة تانية ممنوعة.
-// لما نعمل مشاركة مع مقدّم الرعاية (5.4/5.6) هنضيف قاعدة صريحة للمصرّح لهم بس.
+// قواعد Firestore (المزامنة 5.3 + مقدّم الرعاية 5.4/5.5/5.6).
+// لازم تتنشر من Firebase Console > Firestore > Rules > Publish.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    // صاحب الحساب: كل بياناته (قراءة وكتابة)
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if signedIn() && request.auth.uid == uid;
     }
+
+    // مقدّم الرعاية المصرّح له: قراءة فقط، وللأدوية والسجل والصور بس
+    match /users/{uid}/{col}/{doc} {
+      allow read: if signedIn()
+        && col in ['sync', 'photos', 'history']
+        && exists(/databases/$(database)/documents/users/$(uid)/caregivers/$(request.auth.uid));
+    }
+
+    // ربط مقدّم رعاية: بيتعمل بس بكود دعوة صالح من المريض نفسه
+    match /users/{uid}/caregivers/{cg} {
+      allow create: if signedIn() && request.auth.uid == cg
+        && get(/databases/$(database)/documents/invites/$(request.resource.data.code)).data.patientUid == uid
+        && get(/databases/$(database)/documents/invites/$(request.resource.data.code)).data.expiresAt > request.time.toMillis();
+      allow get, delete: if signedIn() && request.auth.uid == cg;
+    }
+
+    // كود الدعوة: يتقرا بالكود بس (مفيش list)، والمريض هو اللي ينشئه ويمسحه
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.patientUid == request.auth.uid;
+      allow delete: if signedIn() && (
+        resource.data.patientUid == request.auth.uid
+        || exists(/databases/$(database)/documents/users/$(resource.data.patientUid)/caregivers/$(request.auth.uid)));
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
