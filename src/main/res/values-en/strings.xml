@@ -296,4 +296,19 @@
     <string name="auth_delete_confirm">Delete permanently</string>
     <string name="auth_cancel">Cancel</string>
     <string name="auth_err_wait">Too many wrong attempts, wait 30 seconds and try again</string>
+    <string name="sync_consent_title">Sync your data to the cloud?</string>
+    <string name="sync_consent_what">If you agree, we save a copy of your health data on Google Firebase servers: your medicine names, doses, schedules and box photos, and your dose history (taken or missed). So you find them as they were if you change phones.</string>
+    <string name="sync_consent_who">The data is tied to your account and nobody else can open it. But anyone who knows your email and password can sign in and see and edit it, so share them only with someone you trust.</string>
+    <string name="sync_consent_control">You can turn sync off any time in Settings, and deleting your account erases all your data from the cloud permanently.</string>
+    <string name="sync_consent_yes">Agree and turn on sync</string>
+    <string name="sync_consent_no">Not now</string>
+    <string name="sync_conflict_title">We found medicines on your account</string>
+    <string name="sync_conflict_body">Your account has saved medicines and this phone has different ones. Choose which to keep; the other will be replaced.</string>
+    <string name="sync_conflict_cloud">Restore from cloud</string>
+    <string name="sync_conflict_phone">Upload this phone</string>
+    <string name="sync_switch">Sync medicines and history to the cloud</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_status_syncing">Syncing…</string>
+    <string name="sync_status_ok">Last sync: %1$s</string>
+    <string name="sync_status_error">Sync failed. Check your internet, and that the Firestore database is enabled with rules published.</string>
 </resources>
