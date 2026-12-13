@@ -22,11 +22,34 @@ jobs:
         with:
           gradle-version: 8.9
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      # قاعدة الأدوية المصرية (CC0) موجودة في src/main/assets؛ لو اتمسحت بتتنزّل وقت البناء
+      - name: Ensure Egyptian drug database
+        continue-on-error: true
+        run: |
+          mkdir -p src/main/assets
+          if [ ! -s src/main/assets/egyptian-drugs.csv ]; then
+            curl -fsSL "https://raw.githubusercontent.com/karem505/egyptian-drug-database/HEAD/data/egyptian-drugs.csv" -o src/main/assets/egyptian-drugs.csv || rm -f src/main/assets/egyptian-drugs.csv
+          fi
+
+      # مفتاح النشر (اختياري): لو أسرار GitHub موجودة بنوقّع بيه، لو لأ بيتوقّع بمفتاح التجربة
+      - name: Prepare release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build release APK (مصغّر)
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
 
       - name: Rename APK
-        run: cp build/outputs/apk/debug/*.apk MedicineBox.apk
+        run: cp build/outputs/apk/release/*.apk MedicineBox.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
