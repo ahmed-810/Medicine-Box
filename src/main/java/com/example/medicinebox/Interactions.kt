@@ -120,7 +120,21 @@ object Interactions {
         return out
     }
 
+    // آخر نتيجة متخزنة: لو القائمة ما اتغيرتش (نفس الأسماء والمادة الفعالة) ما نفحصش تاني
+    private var lastKey: List<String>? = null
+    private var lastOut: List<DrugWarning> = emptyList()
+
+    @Synchronized
     fun check(ctx: Context, meds: List<Medicine>): List<DrugWarning> {
+        val key = meds.map { "${it.name}|${it.ingredient}" }
+        if (key == lastKey) return lastOut
+        val out = compute(ctx, meds)
+        lastKey = key
+        lastOut = out
+        return out
+    }
+
+    private fun compute(ctx: Context, meds: List<Medicine>): List<DrugWarning> {
         load(ctx)
         DrugDb.load(ctx)
 

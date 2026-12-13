@@ -147,6 +147,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         ThemeStore.load(this)
         LangStore.applySystemLocale(this)
+        AuthStore.load(this)
+        AuthRepo.refresh(this)
+
+        // نحمّل قاعدة الأدوية والتداخلات في الخلفية من أول فتح التطبيق،
+        // عشان شاشة "أدويتي" والبحث يلاقوها جاهزة على الموبايلات البطيئة
+        val appCtx = applicationContext
+        Thread {
+            runCatching { DrugDb.load(appCtx); Interactions.load(appCtx) }
+        }.apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
 
         setContent {
             KhafagyTheme {
@@ -179,6 +188,13 @@ class MainActivity : ComponentActivity() {
                                 introDone = true
                             }
                         )
+                        // تسجيل الدخول اختياري: بيظهر بعد الافتتاحية لو Firebase متفعّل
+                        // والمستخدم لسه ما دخلش ولا داس Skip
+                        if (introDone && booted && AuthRepo.available(ctx) &&
+                            !AuthRepo.signedIn && !AuthStore.skipped
+                        ) {
+                            LoginScreen(onDone = {})
+                        }
                     }
                 }
             }
@@ -1309,6 +1325,9 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
         contentPadding = pagePadding(bottomPad),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (AuthRepo.available(context)) {
+            item { Staggered(0, stag) { AccountCard(onSignIn = {}) } }
+        }
         item {
  Staggered(0, stag) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

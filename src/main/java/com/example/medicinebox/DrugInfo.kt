@@ -186,7 +186,7 @@ object DrugInfo {
 
                 val c = URL(url).openConnection() as HttpURLConnection
                 c.connectTimeout = 10_000
-                c.readTimeout = 20_000
+                c.readTimeout = 12_000
                 c.setRequestProperty("Accept", "application/json")
 
                 try {
@@ -327,7 +327,7 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
 
                 // ---------- النشرة ----------
                 when (val s = state) {
-                    null -> NoteCard(R.string.info_loading)
+                    null -> repeat(3) { SkeletonCard(if (it == 0) 2 else 4) }
 
                     is InfoResult.Ok -> s.sections.forEachIndexed { i, (key, text) ->
                         Staggered(1 + i.coerceAtMost(5), stag) {

@@ -538,7 +538,12 @@ object BoxRepository {
 
     // ---------------- الأوامر ----------------
 
-    fun confirm(index: Int) = client?.send("CONFIRM,${index + 1}")
+    fun confirm(index: Int) {
+        // رد فعل فوري للمستخدم. حالة "اتاخدت" الحقيقية بتيجي من الصندوق نفسه،
+        // مش بنفترضها هنا عشان ما نعرضش جرعة اتاخدت وهي لسه ما اتأكدتش
+        _state.update { it.copy(message = app.tr(R.string.ev_confirming, (index + 1).toString())) }
+        client?.send("CONFIRM,${index + 1}")
+    }
 
     fun setCount(count: Int) = client?.send("SETCOUNT,$count")
 
