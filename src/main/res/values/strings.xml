@@ -281,10 +281,19 @@
     <string name="auth_err_email">الإيميل مش مظبوط</string>
     <string name="auth_err_exists">الإيميل ده عليه حساب بالفعل</string>
     <string name="auth_err_weak">الباسوورد ضعيف، استخدم 6 حروف أو أرقام على الأقل</string>
-    <string name="auth_err_wrong">الإيميل أو الباسوورد غلط</string>
+    <string name="auth_err_wrong">الإيميل أو الباسوورد غلط، أو مفيش حساب بالإيميل ده</string>
     <string name="auth_err_many">محاولات كتير، جرّب بعد شوية</string>
     <string name="auth_err_network">مفيش اتصال بالإنترنت</string>
     <string name="auth_err_generic">حصلت مشكلة، حاول تاني</string>
     <string name="auth_err_google_setup">الدخول بجوجل لسه مش متفعّل في الإعدادات</string>
     <string name="ev_confirming">جاري تأكيد الجرعة %1$s…</string>
+    <string name="auth_err_not_registered">الحساب ده مش متسجّل. اعمل إنشاء حساب الأول</string>
+    <string name="auth_create_now">إنشاء حساب جديد</string>
+    <string name="auth_err_recent">لأسباب أمان، سجّل خروج وادخل تاني وبعدين جرّب</string>
+    <string name="auth_delete">حذف الحساب نهائيًا</string>
+    <string name="auth_delete_title">حذف الحساب نهائيًا؟</string>
+    <string name="auth_delete_body">هيتمسح حسابك من السيرفر ومينفعش نرجّعه. أدويتك وسجلك اللي على الموبايل ده هيفضلوا زي ما هم.</string>
+    <string name="auth_delete_confirm">احذف نهائيًا</string>
+    <string name="auth_cancel">إلغاء</string>
+    <string name="auth_err_wait">محاولات غلط كتير، استنى 30 ثانية وحاول تاني</string>
 </resources>
