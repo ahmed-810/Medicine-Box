@@ -59,6 +59,8 @@ fun LoginScreen(onDone: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     var info by remember { mutableStateOf<Int?>(null) }
+    var fails by remember { mutableStateOf(0) }
+    var lockUntil by remember { mutableStateOf(0L) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = k.text,
@@ -77,13 +79,21 @@ fun LoginScreen(onDone: () -> Unit) {
         busy = false
         when (r) {
             is AuthResult.Ok -> onDone()
-            is AuthResult.Fail -> { error = r.msg; info = null }
+            is AuthResult.Fail -> {
+                error = r.msg; info = null
+                // حماية إضافية من تخمين الباسوورد: بعد 5 محاولات غلط استنى 30 ثانية
+                if (r.msg == R.string.auth_err_wrong || r.msg == R.string.auth_err_not_registered) {
+                    fails++
+                    if (fails >= 5) { lockUntil = System.currentTimeMillis() + 30_000L; fails = 0 }
+                }
+            }
         }
     }
 
     fun submit() {
         if (busy) return
         error = null; info = null
+        if (System.currentTimeMillis() < lockUntil) { error = R.string.auth_err_wait; return }
         if (email.isBlank() || password.isBlank()) { error = R.string.auth_err_empty; return }
         busy = true
         scope.launch {
@@ -157,6 +167,13 @@ fun LoginScreen(onDone: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     )
                     error?.let { Text(stringResource(it), color = k.gold, fontSize = 13.sp) }
+                    if (!creating && (error == R.string.auth_err_not_registered || error == R.string.auth_err_wrong)) {
+                        Text(
+                            stringResource(R.string.auth_create_now),
+                            color = k.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { creating = true; error = null; info = null }
+                        )
+                    }
                     info?.let { Text(stringResource(it), color = k.muted, fontSize = 13.sp) }
 
                     if (!creating) {
@@ -198,7 +215,7 @@ fun LoginScreen(onDone: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.auth_or), color = k.muted, fontSize = 12.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SocialButton("Google", Modifier.weight(1f)) { social { AuthRepo.google(it) } }
+                        SocialButton("Google", Modifier.weight(1f)) { social { AuthRepo.google(it, allowCreate = creating) } }
                         if (AuthConfig.APPLE_ENABLED) {
                             SocialButton("Apple", Modifier.weight(1f)) { social { AuthRepo.apple(it) } }
                         }
@@ -250,11 +267,19 @@ private fun SocialButton(label: String, modifier: Modifier, onClick: () -> Unit)
     }
 }
 
-/** كارت الحساب في الإعدادات: بيعرض الإيميل مع خروج، أو زرار دخول لو المستخدم عمل Skip */
+/** كارت الحساب في الإعدادات: الإيميل مع خروج وحذف الحساب، أو زرار دخول لو المستخدم عمل Skip */
 @Composable
 fun AccountCard(onSignIn: () -> Unit) {
     val k = LocalKhafagy.current
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val danger = androidx.compose.ui.graphics.Color(0xFFD64545)
+
+    var confirming by remember { mutableStateOf(false) }
+    var pw by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<Int?>(null) }
+    val needsPassword = remember(AuthRepo.signedIn) { AuthRepo.hasPassword(ctx) }
 
     KCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -266,6 +291,11 @@ fun AccountCard(onSignIn: () -> Unit) {
                     color = k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                     modifier = Modifier.clickable { AuthRepo.signOut(ctx); AuthStore.setSkipped(ctx, true) }
                 )
+                Text(
+                    stringResource(R.string.auth_delete),
+                    color = danger, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                    modifier = Modifier.clickable { pw = ""; err = null; confirming = true }
+                )
             } else {
                 Text(stringResource(R.string.auth_not_signed), color = k.muted, fontSize = 13.sp)
                 Text(
@@ -275,5 +305,53 @@ fun AccountCard(onSignIn: () -> Unit) {
                 )
             }
         }
+    }
+
+    if (confirming) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { if (!busy) confirming = false },
+            containerColor = k.surface,
+            title = { Text(stringResource(R.string.auth_delete_title), color = danger, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.auth_delete_body), color = k.text, fontSize = 14.sp)
+                    if (needsPassword) {
+                        OutlinedTextField(
+                            value = pw,
+                            onValueChange = { pw = it },
+                            label = { Text(stringResource(R.string.auth_password)) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    err?.let { Text(stringResource(it), color = danger, fontSize = 13.sp) }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = !busy && (!needsPassword || pw.isNotBlank()),
+                    onClick = {
+                        val act = ctx.unwrapActivity() ?: return@TextButton
+                        busy = true; err = null
+                        scope.launch {
+                            when (val r = AuthRepo.deleteAccount(act, pw)) {
+                                is AuthResult.Ok -> {
+                                    AuthStore.setSkipped(ctx, true)
+                                    confirming = false
+                                }
+                                is AuthResult.Fail -> err = r.msg
+                            }
+                            busy = false
+                        }
+                    }
+                ) { Text(stringResource(R.string.auth_delete_confirm), color = danger, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(enabled = !busy, onClick = { confirming = false }) {
+                    Text(stringResource(R.string.auth_cancel), color = k.text)
+                }
+            }
+        )
     }
 }

@@ -15,6 +15,8 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.OAuthProvider
@@ -56,6 +58,9 @@ sealed class AuthResult {
     class Fail(val msg: Int) : AuthResult()
 }
 
+/** دخول بحساب جوجل لسه ما اتسجلش (لازم إنشاء حساب الأول) */
+private class NotRegisteredException : Exception()
+
 object AuthRepo {
 
     /** Firebase متفعّل فعلًا في الـ build ده؟ */
@@ -86,11 +91,13 @@ object AuthRepo {
         val code = (e as? FirebaseAuthException)?.errorCode
         val msg = when {
             e is FirebaseNetworkException -> R.string.auth_err_network
+            e is NotRegisteredException -> R.string.auth_err_not_registered
+            e is FirebaseAuthRecentLoginRequiredException -> R.string.auth_err_recent
             e is FirebaseAuthWeakPasswordException -> R.string.auth_err_weak
             code == "ERROR_INVALID_EMAIL" -> R.string.auth_err_email
             code == "ERROR_EMAIL_ALREADY_IN_USE" -> R.string.auth_err_exists
-            code == "ERROR_WRONG_PASSWORD" || code == "ERROR_INVALID_CREDENTIAL" ||
-                code == "ERROR_USER_NOT_FOUND" -> R.string.auth_err_wrong
+            code == "ERROR_USER_NOT_FOUND" -> R.string.auth_err_not_registered
+            code == "ERROR_WRONG_PASSWORD" || code == "ERROR_INVALID_CREDENTIAL" -> R.string.auth_err_wrong
             code == "ERROR_TOO_MANY_REQUESTS" -> R.string.auth_err_many
             else -> R.string.auth_err_generic
         }
@@ -117,23 +124,60 @@ object AuthRepo {
     suspend fun resetPassword(ctx: Context, email: String): AuthResult =
         run(ctx) { auth().sendPasswordResetEmail(email.trim()).await() }
 
-    /** Google عن طريق Credential Manager. الـ web client id بيتولّد من google-services.json */
-    suspend fun google(activity: Activity): AuthResult {
+    /** بيطلب توكن جوجل من Credential Manager. الـ web client id بيتولّد من google-services.json */
+    private suspend fun googleToken(activity: Activity): String? {
         val ctx = activity.applicationContext
         val id = ctx.resources.getIdentifier("default_web_client_id", "string", ctx.packageName)
-        if (id == 0) return AuthResult.Fail(R.string.auth_err_google_setup)
+        if (id == 0) return null
+        val option = GetSignInWithGoogleOption.Builder(ctx.getString(id)).build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        val cred = CredentialManager.create(activity).getCredential(activity, request).credential
+        if (cred is CustomCredential &&
+            cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        ) {
+            return GoogleIdTokenCredential.createFrom(cred.data).idToken
+        }
+        error("unsupported credential")
+    }
+
+    /**
+     * Google. لو [allowCreate] = false (شاشة تسجيل الدخول) والحساب جديد، بنمسحه ونقول
+     * للمستخدم يعمل إنشاء حساب الأول، عشان جوجل بيعمل حساب تلقائي لو مش موجود.
+     */
+    suspend fun google(activity: Activity, allowCreate: Boolean): AuthResult {
+        val ctx = activity.applicationContext
+        if (ctx.resources.getIdentifier("default_web_client_id", "string", ctx.packageName) == 0) {
+            return AuthResult.Fail(R.string.auth_err_google_setup)
+        }
         return run(ctx) {
-            val option = GetSignInWithGoogleOption.Builder(ctx.getString(id)).build()
-            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-            val cred = CredentialManager.create(activity).getCredential(activity, request).credential
-            if (cred is CustomCredential &&
-                cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-            ) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                auth().signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-            } else {
-                error("unsupported credential")
+            val token = googleToken(activity) ?: error("no token")
+            val res = auth().signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+            if (!allowCreate && res.additionalUserInfo?.isNewUser == true) {
+                runCatching { res.user?.delete()?.await() }
+                auth().signOut()
+                throw NotRegisteredException()
             }
+        }
+    }
+
+    /** الحساب فيه باسوورد (إيميل)؟ بنحتاجه عشان تأكيد الحذف */
+    fun hasPassword(ctx: Context): Boolean =
+        available(ctx) && auth().currentUser?.providerData?.any { it.providerId == "password" } == true
+
+    /** حذف الحساب نهائيًا من Firebase. بيعيد التحقق الأول (إجراء أمان مطلوب من Firebase) */
+    suspend fun deleteAccount(activity: Activity, password: String?): AuthResult {
+        val ctx = activity.applicationContext
+        return run(ctx) {
+            val user = auth().currentUser ?: error("no user")
+            val providers = user.providerData.map { it.providerId }
+            if ("password" in providers) {
+                val mail = user.email ?: error("no email")
+                user.reauthenticate(EmailAuthProvider.getCredential(mail, password.orEmpty())).await()
+            } else if ("google.com" in providers) {
+                val token = googleToken(activity) ?: error("no token")
+                user.reauthenticate(GoogleAuthProvider.getCredential(token, null)).await()
+            }
+            user.delete().await()
         }
     }
 
