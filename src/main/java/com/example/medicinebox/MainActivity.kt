@@ -201,6 +201,15 @@ class MainActivity : ComponentActivity() {
                             if (AuthRepo.signedIn) CloudSync.start(ctx)
                         }
                         if (introDone && booted) SyncDialogs()
+                        // مقدّم الرعاية: الشغل الخلفي للتنبيهات + شاشة متابعة المريض
+                        LaunchedEffect(AuthRepo.signedIn) {
+                            if (AuthRepo.signedIn) CaregiverWatcher.ensure(ctx) else CaregiverWatcher.cancel(ctx)
+                        }
+                        if (introDone && booted && AuthRepo.signedIn) {
+                            CaregiverUi.viewing?.let { pv ->
+                                PatientViewScreen(pv, onClose = { CaregiverUi.viewing = null })
+                            }
+                        }
                     }
                 }
             }
@@ -1333,6 +1342,9 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
     ) {
         if (AuthRepo.available(context)) {
             item { Staggered(0, stag) { AccountCard(onSignIn = {}) } }
+            if (AuthRepo.signedIn) {
+                item { Staggered(1, stag) { CaregiverCard() } }
+            }
         }
         item {
  Staggered(0, stag) {

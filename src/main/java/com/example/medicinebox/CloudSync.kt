@@ -256,7 +256,16 @@ object CloudSync {
         val c = ctx.applicationContext
         val u = uid(c) ?: return
         pushJob?.cancel()
-        for (col in listOf("sync", "photos", "history")) {
+        // مقدّم الرعاية: نمسح الدعوات اللي عملناها، ونفك ارتباطنا كمتابِع بأي مريض
+        runCatching {
+            val d = db()
+            d.collection("users/$u/myInvites").get().await().documents.forEach { runCatching { d.document("invites/${it.id}").delete().await() } }
+            d.collection("users/$u/patients").get().await().documents.forEach {
+                runCatching { d.document("users/${it.id}/caregivers/$u").delete().await() }
+            }
+        }
+        CaregiverWatcher.cancel(c)
+        for (col in listOf("sync", "photos", "history", "caregivers", "myInvites", "patients")) {
             while (true) {
                 val snap = db().collection("users/$u/$col").limit(400).get().await()
                 if (snap.isEmpty) break
