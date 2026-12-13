@@ -1,0 +1,14 @@
+// قواعد Firestore الجاهزة للمرحلة 5.3 (المزامنة). مش متفعّلة لسه ومفيش حاجة اتنشرت.
+// الفكرة: كل مستخدم يقرا ويكتب بياناته هو بس، وأي حاجة تانية ممنوعة.
+// لما نعمل مشاركة مع مقدّم الرعاية (5.4/5.6) هنضيف قاعدة صريحة للمصرّح لهم بس.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

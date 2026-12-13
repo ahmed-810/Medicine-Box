@@ -171,3 +171,16 @@
 
 ### مفتاح التوقيع (ver 45)
 `debug.keystore` في جذر المشروع مفتاح تجربة ثابت (كلمة السر `android`)، عشان بصمة SHA-1 تفضل زي ما هي مع كل build. بصمته: `C8:07:05:27:34:BC:21:87:B7:80:36:E1:BB:66:C7:4E:C9:B6:E0:0D`. **ده مش مفتاح النشر.** قبل النشر على Google Play هنعمل مفتاح خاص بنخزنه كسر في GitHub، ونضيف بصمته في Firebase.
+
+## الأمان (ver 48، من Vibe Coder's Security Fix Kit)
+
+اتعمل فحص للستة مجالات على التطبيق الحالي. التفاصيل والجدول في ملف `SECURITY.md`.
+
+**مفتاح النشر (مهم قبل نزول التطبيق للناس):**
+1. اعمل مفتاح (مرة واحدة، على جهازك، واحتفظ بنسخة في مكان آمن؛ لو ضاع مش هتقدر تحدّث التطبيق): `keytool -genkeypair -v -keystore release.keystore -alias khafagy -keyalg RSA -keysize 2048 -validity 10000`
+2. حوّله لنص: `base64 -w0 release.keystore` (على ماك: `base64 -i release.keystore`)
+3. في GitHub: Settings ← Secrets and variables ← Actions، ضيف: `KEYSTORE_BASE64` (النص ده)، `KEYSTORE_PASSWORD`، `KEY_ALIAS` (khafagy)، `KEY_PASSWORD`.
+4. أخد بصمة المفتاح: `keytool -list -v -keystore release.keystore -alias khafagy` وضيف الـ SHA-1 في Firebase (Project settings ← تطبيقك ← Add fingerprint).
+5. **ما ترفعش `release.keystore` على GitHub أبدًا.**
+
+لو الأسرار مش موجودة الـ build بيوقّع بمفتاح التجربة، وده مناسب للتجربة بس.

@@ -38,6 +38,16 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // مفتاح النشر الحقيقي: بييجي من متغيرات البيئة (أسرار GitHub)، مش من الملفات
+        val releaseKs = System.getenv("KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+        if (releaseKs != null) {
+            create("release") {
+                storeFile = releaseKs
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -45,7 +55,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            // لو مفتاح النشر مش موجود بيرجع للـ debug (للتجربة بس)
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
