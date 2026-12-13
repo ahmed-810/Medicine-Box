@@ -2,6 +2,8 @@ plugins {
     id("com.android.application") version "8.7.3"
     id("org.jetbrains.kotlin.android") version "2.0.21"
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
+    // Firebase: بيتفعّل تحت بس لو ملف google-services.json موجود
+    id("com.google.gms.google-services") version "4.4.2" apply false
 }
 
 android {
@@ -25,6 +27,17 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    // مفتاح توقيع ثابت للتجربة (debug.keystore في جذر المشروع). بصمته SHA-1 ثابتة،
+    // فنضيفها مرة واحدة في Firebase وتفضل شغالة مع كل build على GitHub Actions
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -55,9 +68,22 @@ dependencies {
     // مسح QR وDataMatrix على العلبة (ماسح خدمات جوجل، بدون إذن كاميرا للتطبيق)
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
+    // الحسابات (المرحلة 5): Firebase Auth + دخول Google عن طريق Credential Manager
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.ui:ui-graphics")
+}
+
+// بنفعّل Firebase بس لو ملف الإعداد موجود. من غيره التطبيق بيتبني ويشتغل من غير حسابات.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
