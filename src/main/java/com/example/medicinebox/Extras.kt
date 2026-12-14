@@ -282,6 +282,7 @@ object EmergencyStore {
     @SuppressLint("MissingPermission")
     fun refresh(ctx: Context) {
         val c = ctx.applicationContext
+        EmergencyWidget.updateAll(c)
         val nm = NotificationManagerCompat.from(c)
         val text = body(c)
         if (!shown(c) || text.isBlank()) { nm.cancel(NOTIF_ID); return }
@@ -293,7 +294,8 @@ object EmergencyStore {
             c.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
         val n = NotificationCompat.Builder(c, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_khafagy)
+            .setContentIntent(EmergencyActivity.pending(c))
             .setContentTitle(c.getString(R.string.x_em_title))
             .setContentText(text.lineSequence().first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -385,7 +387,7 @@ private fun KField(label: String, value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-fun ExtrasSettings() {
+fun ExtrasSettings(section: String) {
     val k = LocalKhafagy.current
     val ctx = LocalContext.current
     val danger = Color(0xFFD64545)
@@ -409,12 +411,16 @@ fun ExtrasSettings() {
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
-        // ---- مظهر وسهولة ----
-        KCard {
+        if (section == "display") KCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 SwitchRow(stringResource(R.string.x_senior), stringResource(R.string.x_senior_hint), senior) {
                     senior = it; SeniorStore.set(ctx, it)
                 }
+            }
+        }
+
+        if (section == "security") KCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 SwitchRow(stringResource(R.string.x_lock), stringResource(R.string.x_lock_hint), AppLock.enabled) {
                     if (it) showSetPin = true else showDisablePin = true
                 }
@@ -422,7 +428,7 @@ fun ExtrasSettings() {
         }
 
         // ---- بطاقة الطوارئ ----
-        KCard {
+        if (section == "emergency") KCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.x_em_title), color = k.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(stringResource(R.string.x_em_hint), color = k.muted, fontSize = 13.sp)
@@ -434,7 +440,7 @@ fun ExtrasSettings() {
         }
 
         // ---- نسخ احتياطي ----
-        KCard {
+        if (section == "backup") KCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.x_bk_title), color = k.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(stringResource(R.string.x_bk_hint), color = k.muted, fontSize = 13.sp)
@@ -447,7 +453,7 @@ fun ExtrasSettings() {
         }
 
         // ---- الخصوصية ----
-        KCard {
+        if (section == "security") KCard {
             Column(Modifier.padding(16.dp)) {
                 TextLink(stringResource(R.string.x_privacy)) { showPrivacy = true }
             }

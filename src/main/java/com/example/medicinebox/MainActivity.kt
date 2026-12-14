@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import android.widget.Toast
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -1344,259 +1345,240 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
     val mode = ThemeStore.mode
     val lang = remember { LangStore.current(context) }
 
-    val stag = remember { StaggerState() }
+    // الصفحة المفتوحة: "" = القايمة الرئيسية، غير كده اسم القسم
+    var page by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = page.isNotEmpty()) { page = "" }
+    val stag = remember(page) { StaggerState() }
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().smoothEnter(),
         contentPadding = pagePadding(bottomPad),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (AuthRepo.available(context)) {
-            item { Staggered(0, stag) { AccountCard(onSignIn = {}) } }
-            if (AuthRepo.signedIn) {
-                item { Staggered(1, stag) { CaregiverCard() } }
+        if (page.isNotEmpty()) {
+            val titleRes = when (page) {
+                "display" -> R.string.set_p_display
+                "alarm" -> R.string.set_p_alarm
+                "caregiver" -> R.string.cg_title
+                "security" -> R.string.set_p_security
+                "emergency" -> R.string.x_em_title
+                else -> R.string.x_bk_title
             }
-        }
-        item { Staggered(1, stag) { ExtrasSettings() } }
-        item {
- Staggered(0, stag) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    stringResource(R.string.appearance),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = k.text
-                )
-                Text(
-                    stringResource(R.string.appearance_hint),
-                    fontSize = 13.sp,
-                    color = k.muted
-                )
-            }
-        
- }
-}
-
-        item {
- Staggered(1, stag) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ThemeOption(
-                    mode = ThemeMode.SYSTEM,
-                    label = stringResource(R.string.theme_auto),
-                    selected = mode == ThemeMode.SYSTEM,
-                    modifier = Modifier.weight(1f)
-                ) { ThemeStore.set(context, ThemeMode.SYSTEM) }
-
-                ThemeOption(
-                    mode = ThemeMode.LIGHT,
-                    label = stringResource(R.string.theme_light),
-                    selected = mode == ThemeMode.LIGHT,
-                    modifier = Modifier.weight(1f)
-                ) { ThemeStore.set(context, ThemeMode.LIGHT) }
-
-                ThemeOption(
-                    mode = ThemeMode.DARK,
-                    label = stringResource(R.string.theme_dark),
-                    selected = mode == ThemeMode.DARK,
-                    modifier = Modifier.weight(1f)
-                ) { ThemeStore.set(context, ThemeMode.DARK) }
-            }
-        
- }
-}
-
-        item {
- Staggered(2, stag) {
-            Column(
-                Modifier.padding(top = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    stringResource(R.string.language),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = k.text
-                )
-                Text(
-                    stringResource(R.string.language_hint),
-                    fontSize = 13.sp,
-                    color = k.muted
-                )
-            }
-        
- }
-}
-
-        item {
- Staggered(3, stag) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // أسماء اللغات بتتكتب بلغتها هي، في أي لغة تانية
-                LangOption(
-                    label = "العربية",
-                    selected = lang == AppLang.AR,
-                    modifier = Modifier.weight(1f)
-                ) { (context as? Activity)?.let { LangStore.set(it, AppLang.AR) } }
-
-                LangOption(
-                    label = "English",
-                    selected = lang == AppLang.EN,
-                    modifier = Modifier.weight(1f)
-                ) { (context as? Activity)?.let { LangStore.set(it, AppLang.EN) } }
-            }
-        
- }
-}
-
-        item {
- Staggered(4, stag) {
-            Column(
-                Modifier.padding(top = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    stringResource(R.string.alarm_section),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = k.text
-                )
-                Text(
-                    stringResource(R.string.alarm_hint),
-                    fontSize = 13.sp,
-                    color = k.muted
-                )
-            }
-        
- }
-}
-
-        item {
- Staggered(5, stag) {
-            var snooze by remember { mutableIntStateOf(DoseAlarms.snoozeMinutes(context)) }
-            var every by remember { mutableIntStateOf(DoseAlarms.repeatEveryMinutes(context)) }
-            var times by remember { mutableIntStateOf(DoseAlarms.repeatMax(context)) }
-
-            KCard {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ChoiceRow(
-                        title = stringResource(R.string.alarm_snooze),
-                        options = listOf(5, 10, 15, 30),
-                        selected = snooze,
-                        label = { stringResource(R.string.unit_min, it.toString()) }
-                    ) {
-                        snooze = it
-                        DoseAlarms.setSnoozeMinutes(context, it)
-                    }
-
-                    ChoiceRow(
-                        title = stringResource(R.string.alarm_repeat_every),
-                        options = listOf(3, 5, 10),
-                        selected = every,
-                        label = { stringResource(R.string.unit_min, it.toString()) }
-                    ) {
-                        every = it
-                        DoseAlarms.setRepeatEveryMinutes(context, it)
-                    }
-
-                    ChoiceRow(
-                        title = stringResource(R.string.alarm_repeat_times),
-                        options = listOf(0, 1, 3, 5),
-                        selected = times,
-                        label = { if (it == 0) stringResource(R.string.repeat_none) else it.toString() }
-                    ) {
-                        times = it
-                        DoseAlarms.setRepeatMax(context, it)
-                    }
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.cg_back), color = k.gold, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                        modifier = Modifier.clickable { page = "" }
+                    )
+                    Text(stringResource(titleRes), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = k.text)
                 }
             }
-        
- }
-}
+        }
 
-        item {
-            Staggered(4, stag) {
-                var altMin by remember { mutableIntStateOf(BoxRepository.alertAfterMinutes(context)) }
-                KCard {
-                    Column(Modifier.padding(14.dp)) {
-                        ChoiceRow(
-                            title = stringResource(R.string.alert_disc_after),
-                            options = listOf(1, 3, 5, 10),
-                            selected = altMin,
-                            label = { stringResource(R.string.unit_min, it.toString()) }
+        when (page) {
+            // ---------------- القايمة الرئيسية ----------------
+            "" -> {
+                // الوضع الليلي أول حاجة
+                item {
+                    Staggered(0, stag) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.appearance), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = k.text)
+                            Text(stringResource(R.string.appearance_hint), fontSize = 13.sp, color = k.muted)
+                        }
+                    }
+                }
+                item {
+                    Staggered(1, stag) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ThemeOption(ThemeMode.SYSTEM, stringResource(R.string.theme_auto), mode == ThemeMode.SYSTEM, Modifier.weight(1f)) { ThemeStore.set(context, ThemeMode.SYSTEM) }
+                            ThemeOption(ThemeMode.LIGHT, stringResource(R.string.theme_light), mode == ThemeMode.LIGHT, Modifier.weight(1f)) { ThemeStore.set(context, ThemeMode.LIGHT) }
+                            ThemeOption(ThemeMode.DARK, stringResource(R.string.theme_dark), mode == ThemeMode.DARK, Modifier.weight(1f)) { ThemeStore.set(context, ThemeMode.DARK) }
+                        }
+                    }
+                }
+                // الحساب (التعريف) تاني حاجة
+                if (AuthRepo.available(context)) {
+                    item { Staggered(2, stag) { AccountCard(onSignIn = {}) } }
+                }
+                // باقي الأقسام: داس عليها يظهر محتواها
+                item {
+                    Staggered(3, stag) {
+                        KCard {
+                            Column(Modifier.padding(vertical = 6.dp)) {
+                                SettingsRow(R.drawable.ic_sun, stringResource(R.string.set_p_display), stringResource(R.string.set_p_display_hint), true) { page = "display" }
+                                SettingsRow(R.drawable.ic_clock, stringResource(R.string.set_p_alarm), stringResource(R.string.set_p_alarm_hint), false) { page = "alarm" }
+                                if (AuthRepo.available(context) && AuthRepo.signedIn) {
+                                    SettingsRow(R.drawable.ic_pill, stringResource(R.string.cg_title), stringResource(R.string.set_p_caregiver_hint), true) { page = "caregiver" }
+                                }
+                                SettingsRow(R.drawable.ic_info, stringResource(R.string.set_p_security), stringResource(R.string.set_p_security_hint), false) { page = "security" }
+                                SettingsRow(R.drawable.ic_plus, stringResource(R.string.x_em_title), stringResource(R.string.set_p_emergency_hint), true) { page = "emergency" }
+                                SettingsRow(R.drawable.ic_package, stringResource(R.string.x_bk_title), stringResource(R.string.set_p_backup_hint), false) { page = "backup" }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Staggered(4, stag) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            altMin = it
-                            BoxRepository.setAlertAfterMinutes(context, it)
+                            Wordmark(width = 130.dp)
+                            Text(stringResource(R.string.app_tagline), fontSize = 13.sp, color = k.muted)
                         }
                     }
                 }
             }
-        }
 
-        // إذن المنبّه الدقيق (أندرويد 12+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            item {
- Staggered(6, stag) {
-                val allowed = remember(resumeTick) { DoseAlarms.canScheduleExact(context) }
-
-                PermissionRow(
-                    title = stringResource(R.string.perm_exact_title),
-                    status = stringResource(if (allowed) R.string.perm_on else R.string.perm_exact_off),
-                    ok = allowed
-                ) {
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                            Uri.parse("package:" + context.packageName)
-                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
+            // ---------------- اللغة والعرض ----------------
+            "display" -> {
+                item {
+                    Staggered(0, stag) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.language), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = k.text)
+                            Text(stringResource(R.string.language_hint), fontSize = 13.sp, color = k.muted)
+                        }
+                    }
                 }
-            
- }
-}
-        }
-
-        // إذن إشعار ملء الشاشة (أندرويد 14+)
-        if (Build.VERSION.SDK_INT >= 34) {
-            item {
- Staggered(7, stag) {
-                val allowed = remember(resumeTick) {
-                    context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+                item {
+                    Staggered(1, stag) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            // أسماء اللغات بتتكتب بلغتها هي، في أي لغة تانية
+                            LangOption("العربية", lang == AppLang.AR, Modifier.weight(1f)) { (context as? Activity)?.let { LangStore.set(it, AppLang.AR) } }
+                            LangOption("English", lang == AppLang.EN, Modifier.weight(1f)) { (context as? Activity)?.let { LangStore.set(it, AppLang.EN) } }
+                        }
+                    }
                 }
-
-                PermissionRow(
-                    title = stringResource(R.string.perm_fullscreen_title),
-                    status = stringResource(if (allowed) R.string.perm_on else R.string.perm_fullscreen_off),
-                    ok = allowed
-                ) {
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                            Uri.parse("package:" + context.packageName)
-                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }
-            
- }
-}
-        }
-
-        item {
- Staggered(8, stag) {
-            Column(
-                Modifier.fillMaxWidth().padding(top = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Wordmark(width = 130.dp)
-                Text(stringResource(R.string.app_tagline), fontSize = 13.sp, color = k.muted)
+                item { Staggered(2, stag) { ExtrasSettings("display") } }
             }
-        
- }
+
+            // ---------------- التنبيهات والمنبّه ----------------
+            "alarm" -> {
+                item {
+                    Staggered(0, stag) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.alarm_section), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = k.text)
+                            Text(stringResource(R.string.alarm_hint), fontSize = 13.sp, color = k.muted)
+                        }
+                    }
+                }
+                item {
+                    Staggered(1, stag) {
+                        var snooze by remember { mutableIntStateOf(DoseAlarms.snoozeMinutes(context)) }
+                        var every by remember { mutableIntStateOf(DoseAlarms.repeatEveryMinutes(context)) }
+                        var times by remember { mutableIntStateOf(DoseAlarms.repeatMax(context)) }
+
+                        KCard {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                ChoiceRow(
+                                    title = stringResource(R.string.alarm_snooze),
+                                    options = listOf(5, 10, 15, 30),
+                                    selected = snooze,
+                                    label = { stringResource(R.string.unit_min, it.toString()) }
+                                ) { snooze = it; DoseAlarms.setSnoozeMinutes(context, it) }
+
+                                ChoiceRow(
+                                    title = stringResource(R.string.alarm_repeat_every),
+                                    options = listOf(3, 5, 10),
+                                    selected = every,
+                                    label = { stringResource(R.string.unit_min, it.toString()) }
+                                ) { every = it; DoseAlarms.setRepeatEveryMinutes(context, it) }
+
+                                ChoiceRow(
+                                    title = stringResource(R.string.alarm_repeat_times),
+                                    options = listOf(0, 1, 3, 5),
+                                    selected = times,
+                                    label = { if (it == 0) stringResource(R.string.repeat_none) else it.toString() }
+                                ) { times = it; DoseAlarms.setRepeatMax(context, it) }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Staggered(2, stag) {
+                        var altMin by remember { mutableIntStateOf(BoxRepository.alertAfterMinutes(context)) }
+                        KCard {
+                            Column(Modifier.padding(14.dp)) {
+                                ChoiceRow(
+                                    title = stringResource(R.string.alert_disc_after),
+                                    options = listOf(1, 3, 5, 10),
+                                    selected = altMin,
+                                    label = { stringResource(R.string.unit_min, it.toString()) }
+                                ) { altMin = it; BoxRepository.setAlertAfterMinutes(context, it) }
+                            }
+                        }
+                    }
+                }
+                // إذن المنبّه الدقيق (أندرويد 12+)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    item {
+                        Staggered(3, stag) {
+                            val allowed = remember(resumeTick) { DoseAlarms.canScheduleExact(context) }
+                            PermissionRow(
+                                title = stringResource(R.string.perm_exact_title),
+                                status = stringResource(if (allowed) R.string.perm_on else R.string.perm_exact_off),
+                                ok = allowed
+                            ) {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + context.packageName))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    }
+                }
+                // إذن إشعار ملء الشاشة (أندرويد 14+)
+                if (Build.VERSION.SDK_INT >= 34) {
+                    item {
+                        Staggered(4, stag) {
+                            val allowed = remember(resumeTick) {
+                                context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+                            }
+                            PermissionRow(
+                                title = stringResource(R.string.perm_fullscreen_title),
+                                status = stringResource(if (allowed) R.string.perm_on else R.string.perm_fullscreen_off),
+                                ok = allowed
+                            ) {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + context.packageName))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            "caregiver" -> item { Staggered(0, stag) { CaregiverCard() } }
+            "security" -> item { Staggered(0, stag) { ExtrasSettings("security") } }
+            "emergency" -> item { Staggered(0, stag) { ExtrasSettings("emergency") } }
+            "backup" -> item { Staggered(0, stag) { ExtrasSettings("backup") } }
+        }
+    }
 }
+
+/** صف في قايمة الإعدادات: أيقونة ملوّنة وعنوان ووصف قصير */
+@Composable
+private fun SettingsRow(icon: Int, title: String, subtitle: String, gold: Boolean, onClick: () -> Unit) {
+    val k = LocalKhafagy.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (gold) k.gold else k.accent),
+            contentAlignment = Alignment.Center
+        ) { KIcon(icon, if (gold) k.onGold else k.onAccent, 22.dp) }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = k.text)
+            Text(subtitle, fontSize = 13.sp, color = k.muted)
+        }
     }
 }
 

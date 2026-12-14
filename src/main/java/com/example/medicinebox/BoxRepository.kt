@@ -146,7 +146,7 @@ object Notifier {
         )
 
         val notification = NotificationCompat.Builder(ctx, CHANNEL_DOSE)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_khafagy)
             .setContentTitle(ctx.tr(R.string.notif_dose_title))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -181,7 +181,7 @@ object Notifier {
         val text = ctx.tr(R.string.notif_disc_text)
 
         val notification = NotificationCompat.Builder(ctx, CHANNEL_ALERT)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_khafagy)
             .setContentTitle(ctx.tr(R.string.notif_disc_title))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -197,7 +197,7 @@ object Notifier {
         if (!canNotify(ctx)) return
 
         val notification = NotificationCompat.Builder(ctx, CHANNEL_ALERT)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_khafagy)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
