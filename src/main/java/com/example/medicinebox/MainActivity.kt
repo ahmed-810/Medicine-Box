@@ -105,7 +105,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     // اللغة اللي المستخدم اختارها (عربي أو English) بتتطبق على الشاشة كلها،
     // واتجاه الشاشة (يمين/شمال) بيتغير معاها لوحده
@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
         LangStore.applySystemLocale(this)
         AuthStore.load(this)
         SeniorStore.load(this)
+        OnboardStore.load(this)
         AppLock.load(this)
         EmergencyStore.refresh(this)
         AuthRepo.refresh(this)
@@ -199,10 +200,14 @@ class MainActivity : ComponentActivity() {
                         )
                         // تسجيل الدخول اختياري: بيظهر بعد الافتتاحية لو Firebase متفعّل
                         // والمستخدم لسه ما دخلش ولا داس Skip
-                        if (introDone && booted && AuthRepo.available(ctx) &&
+                        if (introDone && booted && AuthRepo.available(ctx) && OnboardStore.done &&
                             !AuthRepo.signedIn && !AuthStore.skipped
                         ) {
                             LoginScreen(onDone = {})
+                        }
+                        // شاشات التعريف: أول مرة بس، بعد الفيديو
+                        if (introDone && booted && !OnboardStore.done) {
+                            OnboardingScreen(onDone = { OnboardStore.finish(ctx) })
                         }
                         // المزامنة: بتبدأ لما المستخدم يكون داخل، وبتسأله عن الموافقة أول مرة
                         LaunchedEffect(AuthRepo.signedIn) {
@@ -775,10 +780,7 @@ fun ConnectCard(
                 }
 
                 state.devices.isEmpty() -> {
-                    Text(
-                        stringResource(R.string.connect_no_devices),
-                        color = k.muted
-                    )
+                    EmptyState(R.drawable.ic_bluetooth, stringResource(R.string.connect_no_devices), stringResource(R.string.x_empty_devices_hint))
                     SecondaryButton(
                         text = stringResource(R.string.action_refresh),
                         onClick = { vm.loadDevices() },
@@ -1092,9 +1094,38 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
 
         if (dates.isEmpty()) {
             item {
- Staggered(1, stag) { Text(stringResource(R.string.history_empty), color = k.muted) }
+ Staggered(1, stag) { EmptyState(R.drawable.ic_history, stringResource(R.string.history_empty), stringResource(R.string.x_empty_history_hint)) }
 }
             return@LazyColumn
+        }
+
+        item {
+            Staggered(1, stag) {
+                val rctx = LocalContext.current
+                var rbusy by remember { mutableStateOf(false) }
+                val rfail = stringResource(R.string.pdf_failed)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(7 to R.string.x_report_week, 30 to R.string.x_report_month).forEach { (days, label) ->
+                        SecondaryButton(
+                            text = stringResource(label),
+                            onClick = {
+                                if (!rbusy) {
+                                    rbusy = true
+                                    scope.launch {
+                                        val uri = runCatching {
+                                            withContext(Dispatchers.IO) { PdfExport.createRange(rctx, days, state.history) }
+                                        }.getOrNull()
+                                        if (uri == null) Toast.makeText(rctx, rfail, Toast.LENGTH_SHORT).show()
+                                        else PdfExport.share(rctx, uri)
+                                        rbusy = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
         }
 
         item {
@@ -1510,6 +1541,28 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                     selected = altMin,
                                     label = { stringResource(R.string.unit_min, it.toString()) }
                                 ) { altMin = it; BoxRepository.setAlertAfterMinutes(context, it) }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Staggered(2, stag) {
+                        var voice by remember { mutableStateOf(Voice.enabled(context)) }
+                        KCard {
+                            Row(
+                                Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.x_voice), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = k.text)
+                                    Text(stringResource(R.string.x_voice_hint), fontSize = 12.sp, color = k.muted)
+                                }
+                                androidx.compose.material3.Switch(
+                                    checked = voice,
+                                    onCheckedChange = { voice = it; Voice.set(context, it) },
+                                    colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
+                                )
                             }
                         }
                     }

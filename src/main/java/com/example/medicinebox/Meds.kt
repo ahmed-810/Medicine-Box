@@ -644,7 +644,7 @@ fun MedsScreen(onClose: () -> Unit) {
                 if (MedStore.items.isEmpty()) {
                     item {
                         Staggered(0, stag) {
-                            Text(stringResource(R.string.meds_empty), color = k.muted, fontSize = 14.sp)
+                            EmptyState(R.drawable.ic_pill, stringResource(R.string.meds_empty), stringResource(R.string.x_empty_meds_hint))
                         }
                     }
                 }

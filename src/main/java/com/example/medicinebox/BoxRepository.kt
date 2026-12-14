@@ -124,6 +124,10 @@ object Notifier {
         // كل جرعة لها صندوقها: الجرعة n تفتح الصندوق n
         val text = ctx.tr(R.string.notif_dose_text, doseNumber.toString(), time)
         val index = doseNumber - 1
+        runCatching {
+            MedStore.init(ctx)
+            Voice.say(ctx, ctx.tr(R.string.x_voice_text, doseNumber.toString(), MedStore.namesForSlot(index)))
+        }
 
         fun action(act: String, requestCode: Int): PendingIntent {
             val i = Intent(ctx, DoseActionReceiver::class.java)

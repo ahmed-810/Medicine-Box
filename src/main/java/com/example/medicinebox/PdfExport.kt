@@ -193,6 +193,117 @@ object PdfExport {
         return FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
     }
 
+    /** تقرير أسبوعي (7) أو شهري (30): ملخّص الالتزام + جدول يوم بيوم + الجرعات الفايتة. */
+    fun createRange(context: Context, days: Int, all: List<HistoryItem>): Uri {
+        val rtl = LangStore.current(context) == AppLang.AR
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val cal = java.util.Calendar.getInstance()
+        val to = fmt.format(cal.time)
+        cal.add(java.util.Calendar.DAY_OF_YEAR, -(days - 1))
+        val from = fmt.format(cal.time)
+
+        val items = all.filter { it.date in from..to }.sortedWith(compareBy({ it.date }, { it.time }))
+        val taken = items.count { it.taken }
+        val missed = items.size - taken
+        val percent = if (items.isEmpty()) 0 else taken * 100 / items.size
+
+        val navy = Color.parseColor("#0D2A5E")
+        val gold = Color.parseColor("#B88F3A")
+        val grey = Color.parseColor("#5C6784")
+        val green = Color.parseColor("#1FA855")
+        val red = Color.parseColor("#E5383B")
+
+        fun paint(size: Float, color: Int, bold: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size
+            this.color = color
+            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
+        }
+
+        val doc = PdfDocument()
+        var pageNo = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
+        var c = page.canvas
+        val x0 = if (rtl) W - M else M
+
+        c.drawRect(0f, 0f, W.toFloat(), 90f, Paint().apply { this.color = navy })
+        c.drawRect(0f, 90f, W.toFloat(), 94f, Paint().apply { this.color = gold })
+        c.drawText("Khafagy", x0, 44f, paint(26f, Color.WHITE, true))
+        c.drawText(context.tr(R.string.pdf_title), x0, 68f, paint(14f, Color.parseColor("#E8D5A1")))
+        var y = 128f
+        c.drawText(context.tr(R.string.x_report_range, from, to), x0, y, paint(16f, navy, true))
+        y += 32f
+
+        val box = Paint().apply { this.color = Color.parseColor("#F1F4FA") }
+        val colW = (W - 2 * M - 20f) / 3f
+        listOf(
+            "$percent%" to context.tr(R.string.stat_adherence),
+            taken.toString() to context.tr(R.string.history_taken),
+            missed.toString() to context.tr(R.string.history_missed)
+        ).forEachIndexed { i, (v, l) ->
+            val left = M + i * (colW + 10f)
+            c.drawRoundRect(left, y, left + colW, y + 56f, 10f, 10f, box)
+            c.drawText(v, left + colW / 2, y + 28f, paint(20f, if (i == 2 && missed > 0) red else navy, true).apply { textAlign = Paint.Align.CENTER })
+            c.drawText(l, left + colW / 2, y + 46f, paint(11f, grey).apply { textAlign = Paint.Align.CENTER })
+        }
+        y += 84f
+
+        fun newPageIfNeeded() {
+            if (y > H - 60f) {
+                doc.finishPage(page)
+                pageNo++
+                page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
+                c = page.canvas
+                y = M + 20f
+            }
+        }
+
+        // جدول يوم بيوم: التاريخ، اتاخد/الكل، النسبة
+        val byDay = items.groupBy { it.date }.toSortedMap()
+        c.drawText(context.tr(R.string.x_report_daily), x0, y, paint(14f, navy, true))
+        y += 24f
+        byDay.entries.forEachIndexed { i, (d, list) ->
+            newPageIfNeeded()
+            val t = list.count { it.taken }
+            val pct = if (list.isEmpty()) 0 else t * 100 / list.size
+            if (i % 2 == 0) c.drawRect(M, y - 16f, W - M, y + 8f, Paint().apply { color = Color.parseColor("#F7F9FC") })
+            c.drawText(d, x0, y, paint(12f, navy))
+            val mid = if (rtl) W - M - 140f else M + 140f
+            c.drawText("$t / ${list.size}", mid, y, paint(12f, navy))
+            val end = if (rtl) W - M - 260f else M + 260f
+            c.drawText("$pct%", end, y, paint(12f, if (pct == 100) green else if (pct >= 50) navy else red, true))
+            y += 24f
+        }
+        if (byDay.isEmpty()) {
+            c.drawText(context.tr(R.string.history_empty), x0, y, paint(12f, grey))
+            y += 24f
+        }
+
+        // الجرعات الفايتة
+        val missedList = items.filter { !it.taken }
+        if (missedList.isNotEmpty()) {
+            y += 14f
+            newPageIfNeeded()
+            c.drawText(context.tr(R.string.x_report_missed), x0, y, paint(14f, red, true))
+            y += 24f
+            missedList.forEach { h ->
+                newPageIfNeeded()
+                c.drawText("${h.date}  ${h.time}  •  " + context.tr(R.string.dose_n, h.dose.toString()), x0, y, paint(12f, navy))
+                y += 22f
+            }
+        }
+
+        c.drawText(context.tr(R.string.x_report_note), x0, H - 24f, paint(9f, grey))
+        doc.finishPage(page)
+
+        val dir = File(context.cacheDir, "reports").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val file = File(dir, "Khafagy-$from-to-$to.pdf")
+        file.outputStream().use { doc.writeTo(it) }
+        doc.close()
+        return FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+    }
+
     /** "yyyy-mm-dd" ← رقم اليوم من 1970، أو null لو التنسيق غريب. */
     private fun parseDay(date: String): Long? {
         val p = date.trim().split("-")

@@ -124,6 +124,7 @@ object AppLock {
     fun load(ctx: Context) {
         enabled = p(ctx).contains("hash")
         locked = enabled
+        useBio = p(ctx).getBoolean("bio", false)
     }
 
     fun setPin(ctx: Context, pin: String) {
@@ -136,7 +137,8 @@ object AppLock {
     }
 
     fun clear(ctx: Context) {
-        p(ctx).edit().remove("salt").remove("hash").apply()
+        p(ctx).edit().remove("salt").remove("hash").remove("bio").apply()
+        useBio = false
         enabled = false
         locked = false
         fails = 0
@@ -161,6 +163,32 @@ object AppLock {
     }
 
     fun unlock() { locked = false }
+
+    var useBio by mutableStateOf(false)
+        private set
+
+    fun loadBio(ctx: Context) { useBio = p(ctx).getBoolean("bio", false) }
+    fun setBio(ctx: Context, v: Boolean) { useBio = v; p(ctx).edit().putBoolean("bio", v).apply() }
+
+    fun bioAvailable(ctx: Context): Boolean =
+        androidx.biometric.BiometricManager.from(ctx)
+            .canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+            androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+
+    /** بيفتح نافذة البصمة. لو نجحت بنفك القفل. */
+    fun promptBio(ctx: Context) {
+        val act = ctx.unwrapActivity() as? androidx.fragment.app.FragmentActivity ?: return
+        val executor = androidx.core.content.ContextCompat.getMainExecutor(act)
+        val prompt = androidx.biometric.BiometricPrompt(act, executor, object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { unlock() }
+        })
+        val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+            .setTitle(ctx.getString(R.string.x_bio_title))
+            .setNegativeButtonText(ctx.getString(R.string.x_bio_use_pin))
+            .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .build()
+        runCatching { prompt.authenticate(info) }
+    }
 
     fun onBackground() { bgAt = System.currentTimeMillis() }
 
@@ -230,6 +258,8 @@ fun LockScreen() {
         now = System.currentTimeMillis()
     }
     val wait = ((AppLock.cooldownUntil - now) / 1000L).coerceAtLeast(0L)
+    val bioOk = AppLock.useBio && AppLock.bioAvailable(ctx)
+    LaunchedEffect(Unit) { if (bioOk) AppLock.promptBio(ctx) }
 
     Box(
         Modifier.fillMaxSize().background(k.bg)
@@ -245,6 +275,10 @@ fun LockScreen() {
             ) { pin ->
                 if (AppLock.check(ctx, pin)) AppLock.unlock() else error = R.string.x_lock_wrong
             }
+            if (bioOk) Text(
+                stringResource(R.string.x_bio_use), color = k.gold, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                modifier = Modifier.clickable { AppLock.promptBio(ctx) }.padding(8.dp)
+            )
             Text(
                 stringResource(R.string.x_lock_forgot), color = k.muted, fontSize = 12.sp,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp)
@@ -423,6 +457,11 @@ fun ExtrasSettings(section: String) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 SwitchRow(stringResource(R.string.x_lock), stringResource(R.string.x_lock_hint), AppLock.enabled) {
                     if (it) showSetPin = true else showDisablePin = true
+                }
+                if (AppLock.enabled && AppLock.bioAvailable(ctx)) {
+                    SwitchRow(stringResource(R.string.x_bio), stringResource(R.string.x_bio_hint), AppLock.useBio) {
+                        AppLock.setBio(ctx, it)
+                    }
                 }
             }
         }
