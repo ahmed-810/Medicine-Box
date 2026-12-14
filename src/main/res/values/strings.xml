@@ -385,4 +385,20 @@
     <string name="x_close">إغلاق</string>
     <string name="x_save">حفظ</string>
     <string name="x_privacy_text">التطبيق ده للتذكير والتنظيم وهو مش بديل عن الطبيب أو الصيدلي.\n\nبياناتك على موبايلك:\nأدويتك وجرعاتها وصورها وسجل الجرعات بتتحفظ على موبايلك. التواصل مع الصندوق بلوتوث مباشر.\n\nالحساب (اختياري):\nلو سجلت دخول بنحفظ إيميلك عند Google Firebase عشان تدخل بيه.\n\nالمزامنة (اختيارية وبموافقتك):\nلو وافقت، نسخة من أدويتك وصورها وسجل الجرعات بتتخزن على Google Firebase وتقدر تسترجعها على موبايل جديد. تقدر توقفها في أي وقت، وحذف الحساب من الإعدادات بيمسح بياناتك من السحابة.\n\nمقدّم الرعاية:\nمش بيشوف بياناتك غير لو إنت أنشأت له كود دعوة وهو قبله. بيشوف للقراءة فقط وتقدر تلغي صلاحيته في أي وقت.\n\nمعلومات الأدوية:\nلما تدوّر على معلومات دواء، بيتبعت اسم الدواء أو مادته الفعالة بس لخدمة openFDA الأمريكية، من غير اسمك أو حسابك.\n\nالكاميرا والإشعارات:\nالكاميرا لمسح الباركود وتصوير العلبة على موبايلك، والإشعارات للتنبيه بالجرعات.\n\nبطاقة الطوارئ والنسخة الاحتياطية:\nبطاقة الطوارئ بتظهر على شاشة القفل لو فعّلتها. ملف النسخة الاحتياطية مش مشفّر.\n\nإحنا مش بنبيع بياناتك ومش بنستخدمها في إعلانات.</string>
+    <string name="set_p_display">اللغة والعرض</string>
+    <string name="set_p_display_hint">العربية أو English، وحجم الخط</string>
+    <string name="set_p_alarm">التنبيهات والمنبّه</string>
+    <string name="set_p_alarm_hint">التأجيل والتكرار والأذونات</string>
+    <string name="set_p_caregiver_hint">دعوة ومتابعة بكود</string>
+    <string name="set_p_security">الأمان والخصوصية</string>
+    <string name="set_p_security_hint">قفل PIN وسياسة الخصوصية</string>
+    <string name="set_p_emergency_hint">بيانات المسعف وشاشة القفل</string>
+    <string name="set_p_backup_hint">حفظ واستعادة أدويتك</string>
+    <string name="x_em_empty">لسه ما اتسجلتش بيانات طوارئ.</string>
+    <string name="x_em_call">اتصل دلوقتي</string>
+    <string name="x_em_open_app">فتح التطبيق</string>
+    <string name="x_em_widget_name">بطاقة الطوارئ</string>
+    <string name="x_em_widget_desc">اضغط عليه يظهر بيانات الطوارئ</string>
+    <string name="x_em_widget_tap">اضغط لعرض البيانات</string>
+    <string name="x_em_widget_tap_name">%1$s • اضغط للتفاصيل</string>
 </resources>
