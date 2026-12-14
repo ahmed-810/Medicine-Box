@@ -1,0 +1,573 @@
+package com.example.medicinebox
+
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.security.SecureRandom
+
+// ======================= اهتزاز خفيف عند "تم" (6.5) =======================
+
+object Haptics {
+    fun tick(ctx: Context) {
+        runCatching {
+            val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+            if (Build.VERSION.SDK_INT >= 26) {
+                v.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION") v.vibrate(30)
+            }
+        }
+    }
+}
+
+// ======================= وضع كبار السن (6.2) =======================
+
+object SeniorStore {
+    private const val PREFS = "khafagy_ui"
+    private const val KEY = "senior"
+
+    var on by mutableStateOf(false)
+        private set
+
+    fun load(ctx: Context) {
+        on = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+    }
+
+    fun set(ctx: Context, v: Boolean) {
+        on = v
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, v).apply()
+    }
+}
+
+// ======================= قفل التطبيق بـ PIN (6.4) =======================
+
+object AppLock {
+    private const val PREFS = "khafagy_lock"
+    private const val GRACE_MS = 30_000L
+    private const val MAX_FAILS = 5
+    private const val COOLDOWN_MS = 30_000L
+
+    var enabled by mutableStateOf(false)
+        private set
+    var locked by mutableStateOf(false)
+        private set
+    var cooldownUntil by mutableLongStateOf(0L)
+        private set
+
+    private var fails = 0
+    private var bgAt = 0L
+
+    private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun hash(salt: String, pin: String): String {
+        val d = MessageDigest.getInstance("SHA-256").digest((salt + pin).toByteArray())
+        return d.joinToString("") { "%02x".format(it) }
+    }
+
+    fun load(ctx: Context) {
+        enabled = p(ctx).contains("hash")
+        locked = enabled
+    }
+
+    fun setPin(ctx: Context, pin: String) {
+        val saltBytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val salt = saltBytes.joinToString("") { "%02x".format(it) }
+        p(ctx).edit().putString("salt", salt).putString("hash", hash(salt, pin)).apply()
+        enabled = true
+        locked = false
+        fails = 0
+    }
+
+    fun clear(ctx: Context) {
+        p(ctx).edit().remove("salt").remove("hash").apply()
+        enabled = false
+        locked = false
+        fails = 0
+    }
+
+    /** true لو الـ PIN صح. لو غلط 5 مرات بنوقف المحاولات 30 ثانية. */
+    fun check(ctx: Context, pin: String): Boolean {
+        if (System.currentTimeMillis() < cooldownUntil) return false
+        val salt = p(ctx).getString("salt", "") ?: ""
+        val stored = p(ctx).getString("hash", "") ?: ""
+        val ok = MessageDigest.isEqual(hash(salt, pin).toByteArray(), stored.toByteArray())
+        if (ok) {
+            fails = 0
+        } else {
+            fails++
+            if (fails >= MAX_FAILS) {
+                fails = 0
+                cooldownUntil = System.currentTimeMillis() + COOLDOWN_MS
+            }
+        }
+        return ok
+    }
+
+    fun unlock() { locked = false }
+
+    fun onBackground() { bgAt = System.currentTimeMillis() }
+
+    fun onForeground() {
+        if (enabled && bgAt > 0L && System.currentTimeMillis() - bgAt > GRACE_MS) locked = true
+        bgAt = 0L
+    }
+}
+
+/** لوحة أرقام: بتنادي onComplete لما يكتمل 4 أرقام */
+@Composable
+fun PinPad(title: String, error: String?, onComplete: (String) -> Unit) {
+    val k = LocalKhafagy.current
+    var pin by remember { mutableStateOf("") }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(title, color = k.text, fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = TextAlign.Center)
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            repeat(4) { i ->
+                Box(
+                    Modifier.size(16.dp).clip(CircleShape)
+                        .background(if (i < pin.length) k.gold else k.line)
+                )
+            }
+        }
+        Text(error ?: " ", color = Color(0xFFD64545), fontSize = 13.sp, textAlign = TextAlign.Center)
+
+        val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("", "0", "⌫"))
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                row.forEach { key ->
+                    Box(
+                        Modifier.size(64.dp).clip(CircleShape)
+                            .background(if (key.isEmpty()) Color.Transparent else k.surface2)
+                            .clickable(enabled = key.isNotEmpty()) {
+                                if (key == "⌫") {
+                                    pin = pin.dropLast(1)
+                                } else if (pin.length < 4) {
+                                    pin += key
+                                    if (pin.length == 4) {
+                                        val done = pin
+                                        pin = ""
+                                        onComplete(done)
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) { Text(key, color = k.text, fontSize = 24.sp, fontWeight = FontWeight.Medium) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LockScreen() {
+    val k = LocalKhafagy.current
+    val ctx = LocalContext.current
+    var error by remember { mutableStateOf<Int?>(null) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(AppLock.cooldownUntil) {
+        while (System.currentTimeMillis() < AppLock.cooldownUntil) {
+            now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(500)
+        }
+        now = System.currentTimeMillis()
+    }
+    val wait = ((AppLock.cooldownUntil - now) / 1000L).coerceAtLeast(0L)
+
+    Box(
+        Modifier.fillMaxSize().background(k.bg)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .statusBarsPadding().navigationBarsPadding(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PinPad(
+                title = stringResource(R.string.x_lock_enter),
+                error = if (wait > 0) stringResource(R.string.x_lock_wait, wait.toInt())
+                else error?.let { stringResource(it) }
+            ) { pin ->
+                if (AppLock.check(ctx, pin)) AppLock.unlock() else error = R.string.x_lock_wrong
+            }
+            Text(
+                stringResource(R.string.x_lock_forgot), color = k.muted, fontSize = 12.sp,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+// ======================= بطاقة الطوارئ (6.7) =======================
+
+object EmergencyStore {
+    private const val PREFS = "khafagy_emerg"
+    private const val CHANNEL = "emergency_card"
+    private const val NOTIF_ID = 3201
+
+    private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun get(ctx: Context, key: String): String = p(ctx).getString(key, "") ?: ""
+    fun put(ctx: Context, key: String, v: String) { p(ctx).edit().putString(key, v.trim()).apply() }
+    fun shown(ctx: Context) = p(ctx).getBoolean("show", false)
+    fun setShown(ctx: Context, v: Boolean) { p(ctx).edit().putBoolean("show", v).apply(); refresh(ctx) }
+
+    private fun body(ctx: Context): String {
+        val lines = ArrayList<String>()
+        fun add(res: Int, key: String) { get(ctx, key).takeIf { it.isNotBlank() }?.let { lines.add(ctx.getString(res, it)) } }
+        add(R.string.x_em_l_name, "name")
+        add(R.string.x_em_l_blood, "blood")
+        add(R.string.x_em_l_allergy, "allergies")
+        add(R.string.x_em_l_cond, "conditions")
+        val cn = get(ctx, "cname"); val cp = get(ctx, "cphone")
+        if (cn.isNotBlank() || cp.isNotBlank()) lines.add(ctx.getString(R.string.x_em_l_contact, "$cn $cp".trim()))
+        return lines.joinToString("\n")
+    }
+
+    @SuppressLint("MissingPermission")
+    fun refresh(ctx: Context) {
+        val c = ctx.applicationContext
+        val nm = NotificationManagerCompat.from(c)
+        val text = body(c)
+        if (!shown(c) || text.isBlank()) { nm.cancel(NOTIF_ID); return }
+        if (!nm.areNotificationsEnabled()) return
+
+        if (Build.VERSION.SDK_INT >= 26) {
+            val ch = NotificationChannel(CHANNEL, c.getString(R.string.x_em_channel), NotificationManager.IMPORTANCE_LOW)
+            ch.lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            c.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        }
+        val n = NotificationCompat.Builder(c, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(c.getString(R.string.x_em_title))
+            .setContentText(text.lineSequence().first())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        nm.notify(NOTIF_ID, n)
+    }
+}
+
+// ======================= نسخ احتياطي واستعادة (6.8) =======================
+
+object Backup {
+    fun export(ctx: Context, uri: Uri): Boolean = runCatching {
+        val photos = JSONObject()
+        MedStore.items.forEach { m ->
+            MedImages.bytes(ctx, m.id)?.let { photos.put(m.id.toString(), Base64.encodeToString(it, Base64.NO_WRAP)) }
+        }
+        val em = JSONObject()
+        listOf("name", "blood", "allergies", "conditions", "cname", "cphone").forEach { em.put(it, EmergencyStore.get(ctx, it)) }
+        val root = JSONObject()
+            .put("app", "khafagy").put("version", 1).put("createdAt", System.currentTimeMillis())
+            .put("meds", JSONArray(MedStore.toJson())).put("photos", photos).put("emergency", em)
+        ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
+        true
+    }.getOrDefault(false)
+
+    /** بيرجع عدد الأدوية المسترجعة، أو -1 لو الملف مش نسخة صالحة */
+    fun restore(ctx: Context, uri: Uri): Int = runCatching {
+        val text = ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes(), Charsets.UTF_8) }
+        val root = JSONObject(text)
+        if (root.optString("app") != "khafagy") return@runCatching -1
+        val arr = root.getJSONArray("meds")
+        val meds = MedStore.parse(arr.toString())
+        if (meds.size != arr.length()) return@runCatching -1
+        MedStore.replaceAll(ctx, meds)
+        val photos = root.optJSONObject("photos")
+        meds.forEach { m ->
+            photos?.optString(m.id.toString(), "")?.takeIf { it.isNotEmpty() }?.let {
+                MedImages.saveBytes(ctx, m.id, Base64.decode(it, Base64.NO_WRAP))
+            }
+        }
+        root.optJSONObject("emergency")?.let { em ->
+            listOf("name", "blood", "allergies", "conditions", "cname", "cphone").forEach { EmergencyStore.put(ctx, it, em.optString(it, "")) }
+            EmergencyStore.refresh(ctx)
+        }
+        CloudSync.markDirty(ctx)
+        meds.size
+    }.getOrDefault(-1)
+}
+
+// ======================= واجهة الإعدادات =======================
+
+@Composable
+private fun SwitchRow(title: String, hint: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val k = LocalKhafagy.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = k.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            if (hint != null) Text(hint, color = k.muted, fontSize = 12.sp)
+        }
+        Switch(
+            checked = checked, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
+        )
+    }
+}
+
+@Composable
+private fun TextLink(text: String, color: Color? = null, onClick: () -> Unit) {
+    val k = LocalKhafagy.current
+    Text(text, color = color ?: k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.clickable { onClick() })
+}
+
+@Composable
+private fun KField(label: String, value: String, onChange: (String) -> Unit) {
+    val k = LocalKhafagy.current
+    OutlinedTextField(
+        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = k.text, unfocusedTextColor = k.text,
+            focusedBorderColor = k.gold, unfocusedBorderColor = k.line,
+            focusedLabelColor = k.gold, unfocusedLabelColor = k.muted, cursorColor = k.gold
+        ),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+fun ExtrasSettings() {
+    val k = LocalKhafagy.current
+    val ctx = LocalContext.current
+    val danger = Color(0xFFD64545)
+
+    var senior by remember { mutableStateOf(SeniorStore.on) }
+    var showSetPin by remember { mutableStateOf(false) }
+    var showDisablePin by remember { mutableStateOf(false) }
+    var showEmergency by remember { mutableStateOf(false) }
+    var emShown by remember { mutableStateOf(EmergencyStore.shown(ctx)) }
+    var showPrivacy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<Int?>(null) }
+    var confirmRestore by remember { mutableStateOf<Uri?>(null) }
+    var restoredCount by remember { mutableStateOf(0) }
+
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) msg = if (Backup.export(ctx, uri)) R.string.x_bk_done else R.string.x_bk_fail
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) confirmRestore = uri
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+
+        // ---- مظهر وسهولة ----
+        KCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SwitchRow(stringResource(R.string.x_senior), stringResource(R.string.x_senior_hint), senior) {
+                    senior = it; SeniorStore.set(ctx, it)
+                }
+                SwitchRow(stringResource(R.string.x_lock), stringResource(R.string.x_lock_hint), AppLock.enabled) {
+                    if (it) showSetPin = true else showDisablePin = true
+                }
+            }
+        }
+
+        // ---- بطاقة الطوارئ ----
+        KCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.x_em_title), color = k.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(stringResource(R.string.x_em_hint), color = k.muted, fontSize = 13.sp)
+                TextLink(stringResource(R.string.x_em_edit)) { showEmergency = true }
+                SwitchRow(stringResource(R.string.x_em_show), stringResource(R.string.x_em_show_hint), emShown) {
+                    emShown = it; EmergencyStore.setShown(ctx, it)
+                }
+            }
+        }
+
+        // ---- نسخ احتياطي ----
+        KCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.x_bk_title), color = k.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(stringResource(R.string.x_bk_hint), color = k.muted, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    TextLink(stringResource(R.string.x_bk_export)) { exporter.launch("khafagy-backup.json") }
+                    TextLink(stringResource(R.string.x_bk_import)) { importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }
+                }
+                msg?.let { Text(stringResource(it, restoredCount), color = k.gold, fontSize = 13.sp) }
+            }
+        }
+
+        // ---- الخصوصية ----
+        KCard {
+            Column(Modifier.padding(16.dp)) {
+                TextLink(stringResource(R.string.x_privacy)) { showPrivacy = true }
+            }
+        }
+    }
+
+    if (showSetPin) PinSetupDialog(
+        onDone = { pin -> AppLock.setPin(ctx, pin); showSetPin = false },
+        onCancel = { showSetPin = false }
+    )
+
+    if (showDisablePin) {
+        var err by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showDisablePin = false },
+            containerColor = k.surface,
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showDisablePin = false }) { Text(stringResource(R.string.auth_cancel), color = k.text) } },
+            text = {
+                PinPad(stringResource(R.string.x_lock_enter_to_off), err) { pin ->
+                    if (AppLock.check(ctx, pin)) { AppLock.clear(ctx); showDisablePin = false }
+                    else err = ctx.getString(R.string.x_lock_wrong)
+                }
+            }
+        )
+    }
+
+    if (showEmergency) EmergencyDialog(onClose = { showEmergency = false; EmergencyStore.refresh(ctx) })
+
+    confirmRestore?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { confirmRestore = null },
+            containerColor = k.surface,
+            title = { Text(stringResource(R.string.x_bk_import), color = k.text, fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.x_bk_confirm), color = k.text) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val n = Backup.restore(ctx, uri)
+                    restoredCount = n
+                    msg = if (n >= 0) R.string.x_bk_restored else R.string.x_bk_bad
+                    confirmRestore = null
+                }) { Text(stringResource(R.string.x_bk_import), color = danger, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text(stringResource(R.string.auth_cancel), color = k.text) } }
+        )
+    }
+
+    if (showPrivacy) {
+        AlertDialog(
+            onDismissRequest = { showPrivacy = false },
+            containerColor = k.surface,
+            title = { Text(stringResource(R.string.x_privacy), color = k.text, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.x_privacy_text), color = k.text, fontSize = 14.sp, lineHeight = 22.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPrivacy = false }) { Text(stringResource(R.string.x_close), color = k.gold, fontWeight = FontWeight.Bold) } }
+        )
+    }
+}
+
+@Composable
+private fun PinSetupDialog(onDone: (String) -> Unit, onCancel: () -> Unit) {
+    val k = LocalKhafagy.current
+    var first by remember { mutableStateOf<String?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = k.surface,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.auth_cancel), color = k.text) } },
+        text = {
+            PinPad(
+                stringResource(if (first == null) R.string.x_lock_new else R.string.x_lock_repeat), err
+            ) { pin ->
+                val f = first
+                if (f == null) { first = pin; err = null }
+                else if (f == pin) onDone(pin)
+                else { first = null; err = ctx.getString(R.string.x_lock_mismatch) }
+            }
+        }
+    )
+}
+
+@Composable
+private fun EmergencyDialog(onClose: () -> Unit) {
+    val k = LocalKhafagy.current
+    val ctx = LocalContext.current
+    var name by remember { mutableStateOf(EmergencyStore.get(ctx, "name")) }
+    var blood by remember { mutableStateOf(EmergencyStore.get(ctx, "blood")) }
+    var allergies by remember { mutableStateOf(EmergencyStore.get(ctx, "allergies")) }
+    var conditions by remember { mutableStateOf(EmergencyStore.get(ctx, "conditions")) }
+    var cname by remember { mutableStateOf(EmergencyStore.get(ctx, "cname")) }
+    var cphone by remember { mutableStateOf(EmergencyStore.get(ctx, "cphone")) }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = k.surface,
+        title = { Text(stringResource(R.string.x_em_title), color = k.text, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                KField(stringResource(R.string.x_em_f_name), name) { name = it }
+                KField(stringResource(R.string.x_em_f_blood), blood) { blood = it }
+                KField(stringResource(R.string.x_em_f_allergy), allergies) { allergies = it }
+                KField(stringResource(R.string.x_em_f_cond), conditions) { conditions = it }
+                KField(stringResource(R.string.x_em_f_cname), cname) { cname = it }
+                KField(stringResource(R.string.x_em_f_cphone), cphone) { cphone = it }
+                Spacer(Modifier.height(4.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                EmergencyStore.put(ctx, "name", name); EmergencyStore.put(ctx, "blood", blood)
+                EmergencyStore.put(ctx, "allergies", allergies); EmergencyStore.put(ctx, "conditions", conditions)
+                EmergencyStore.put(ctx, "cname", cname); EmergencyStore.put(ctx, "cphone", cphone)
+                onClose()
+            }) { Text(stringResource(R.string.x_save), color = k.gold, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.auth_cancel), color = k.text) } }
+    )
+}

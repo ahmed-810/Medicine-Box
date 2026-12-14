@@ -128,13 +128,17 @@ class MainActivity : ComponentActivity() {
     // مش وهو مفتوح (تغيير الأيقونة والتطبيق شغال ممكن يقفله)
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) LangStore.syncLauncherName(applicationContext)
+        if (!isChangingConfigurations) {
+            LangStore.syncLauncherName(applicationContext)
+            AppLock.onBackground()
+        }
     }
 
     private val resumeTick = mutableIntStateOf(0)
 
     override fun onResume() {
         super.onResume()
+        AppLock.onForeground()
         resumeTick.intValue++
     }
 
@@ -148,6 +152,9 @@ class MainActivity : ComponentActivity() {
         ThemeStore.load(this)
         LangStore.applySystemLocale(this)
         AuthStore.load(this)
+        SeniorStore.load(this)
+        AppLock.load(this)
+        EmergencyStore.refresh(this)
         AuthRepo.refresh(this)
         CloudSync.init(this)
 
@@ -210,6 +217,8 @@ class MainActivity : ComponentActivity() {
                                 PatientViewScreen(pv, onClose = { CaregiverUi.viewing = null })
                             }
                         }
+                        // قفل التطبيق (فوق كل حاجة)
+                        if (introDone && AppLock.locked) LockScreen()
                     }
                 }
             }
@@ -700,12 +709,13 @@ fun HomeScreen(
 }
 
             items(state.doseCount) { i ->
+ val hapticCtx = LocalContext.current
  Staggered(3 + i, stag) {
                 DoseCard(
                     index = i,
                     slot = state.slots[i],
                     pending = state.pending[i],
-                    onConfirm = { vm.confirm(i) }
+                    onConfirm = { vm.confirm(i); Haptics.tick(hapticCtx) }
                 )
             }
 }
@@ -1346,6 +1356,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                 item { Staggered(1, stag) { CaregiverCard() } }
             }
         }
+        item { Staggered(1, stag) { ExtrasSettings() } }
         item {
  Staggered(0, stag) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -180,7 +180,13 @@ fun KhafagyTheme(content: @Composable () -> Unit) {
         ThemeMode.DARK -> true
     }
 
-    CompositionLocalProvider(LocalKhafagy provides (if (dark) DarkPalette else LightPalette)) {
+    val base = androidx.compose.ui.platform.LocalDensity.current
+    val density = if (SeniorStore.on) androidx.compose.ui.unit.Density(base.density, base.fontScale * 1.3f) else base
+
+    CompositionLocalProvider(
+        LocalKhafagy provides (if (dark) DarkPalette else LightPalette),
+        androidx.compose.ui.platform.LocalDensity provides density
+    ) {
         MaterialTheme(
             colorScheme = if (dark) DarkScheme else LightScheme,
             content = content
