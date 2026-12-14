@@ -385,4 +385,20 @@
     <string name="x_close">Close</string>
     <string name="x_save">Save</string>
     <string name="x_privacy_text">This app is for reminders and organising only. It is not a substitute for a doctor or pharmacist.\n\nYour data stays on your phone:\nYour medicines, doses, photos and dose history are stored on your phone. The box is reached directly over Bluetooth.\n\nAccount (optional):\nIf you sign in, your email is kept by Google Firebase so you can sign in.\n\nSync (optional, with your consent):\nIf you agree, a copy of your medicines, photos and dose history is stored on Google Firebase so you can restore it on a new phone. You can stop it any time, and deleting the account in Settings removes your cloud data.\n\nCaregiver:\nA caregiver sees your data only if you create an invite code and they accept it. Access is read-only and you can revoke it any time.\n\nDrug information:\nWhen you look up a medicine, only the drug name or active ingredient is sent to the US openFDA service, without your name or account.\n\nCamera and notifications:\nThe camera scans barcodes and photographs boxes on your phone; notifications remind you of doses.\n\nEmergency card and backup:\nThe emergency card shows on the lock screen if you turn it on. The backup file is not encrypted.\n\nWe do not sell your data and do not use it for ads.</string>
+    <string name="set_p_display">Language and display</string>
+    <string name="set_p_display_hint">العربية or English, and text size</string>
+    <string name="set_p_alarm">Alerts and alarms</string>
+    <string name="set_p_alarm_hint">Snooze, repeat and permissions</string>
+    <string name="set_p_caregiver_hint">Invite and follow with a code</string>
+    <string name="set_p_security">Security and privacy</string>
+    <string name="set_p_security_hint">PIN lock and privacy policy</string>
+    <string name="set_p_emergency_hint">Paramedic info and lock screen</string>
+    <string name="set_p_backup_hint">Save and restore your medicines</string>
+    <string name="x_em_empty">No emergency info saved yet.</string>
+    <string name="x_em_call">Call now</string>
+    <string name="x_em_open_app">Open the app</string>
+    <string name="x_em_widget_name">Emergency card</string>
+    <string name="x_em_widget_desc">Tap it to show your emergency info</string>
+    <string name="x_em_widget_tap">Tap to view details</string>
+    <string name="x_em_widget_tap_name">%1$s • tap for details</string>
 </resources>
