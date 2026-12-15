@@ -78,7 +78,7 @@ fun LoginScreen(onDone: () -> Unit) {
     fun finish(r: AuthResult) {
         busy = false
         when (r) {
-            is AuthResult.Ok -> onDone()
+            is AuthResult.Ok -> { Sfx.success(ctx); onDone() }
             is AuthResult.Fail -> {
                 error = r.msg; info = null
                 // حماية إضافية من تخمين الباسوورد: بعد 5 محاولات غلط استنى 30 ثانية
@@ -299,7 +299,7 @@ fun AccountCard(onSignIn: () -> Unit) {
                     )
                     androidx.compose.material3.Switch(
                         checked = CloudSync.enabled,
-                        onCheckedChange = { CloudSync.setConsent(ctx, it) },
+                        onCheckedChange = { Sfx.toggle(ctx); CloudSync.setConsent(ctx, it) },
                         colors = androidx.compose.material3.SwitchDefaults.colors(
                             checkedTrackColor = k.gold, checkedThumbColor = k.onGold
                         )

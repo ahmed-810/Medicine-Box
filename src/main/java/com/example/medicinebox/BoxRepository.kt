@@ -35,9 +35,14 @@ import kotlinx.coroutines.launch
 // ======================= الإشعارات =======================
 
 object Notifier {
-    const val CHANNEL_DOSE = "dose_alerts_v2"
+    const val CHANNEL_DOSE = "dose_alerts_v4"
+    private const val CHANNEL_DOSE_V2 = "dose_alerts_v2"
+    private const val CHANNEL_DOSE_V3 = "dose_alerts_v3"
+    const val CHANNEL_CAREGIVER = "cg_alerts_v2"
+    private const val CHANNEL_CAREGIVER_V1 = "cg_alerts_v1"
+    private const val CHANNEL_ALERT_OLD = "box_alerts"
     const val CHANNEL_CONNECTION = "box_connection"
-    const val CHANNEL_ALERT = "box_alerts"
+    const val CHANNEL_ALERT = "box_alerts_v2"
     private const val CHANNEL_DOSE_OLD = "dose_alerts"
 
     const val SERVICE_NOTIFICATION_ID = 1
@@ -52,8 +57,8 @@ object Notifier {
         val nm = ctx.getSystemService(NotificationManager::class.java)
 
         // قناة الجرعة: صوت منبّه (مش صوت إشعار عادي) واهتزاز طويل، وبتظهر على شاشة القفل
-        val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        // صوت منبّه خفاجي (خشخشة علبة دوا ولحن جرس)، ولو حصلت مشكلة بنرجع لصوت المنبّه العادي
+        val alarmUri = android.net.Uri.parse("android.resource://" + ctx.packageName + "/" + R.raw.alarm_dose)
 
         val alarmAttrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
@@ -72,6 +77,18 @@ object Notifier {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
+        // تنبيه جرعة فاتت لمقدّم الرعاية: صوت ناعم هابط
+        val caregiver = NotificationChannel(
+            CHANNEL_CAREGIVER,
+            ctx.tr(R.string.ch_cg_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            setSound(
+                android.net.Uri.parse("android.resource://" + ctx.packageName + "/" + R.raw.alert_missed),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            )
+        }
+
         // تنبيهات الاتصال (فصل الصندوق): مهمة بس مش منبّه
         val alert = NotificationChannel(
             CHANNEL_ALERT,
@@ -79,6 +96,10 @@ object Notifier {
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = ctx.tr(R.string.ch_alert_desc)
+            setSound(
+                android.net.Uri.parse("android.resource://" + ctx.packageName + "/" + R.raw.alert_box),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            )
         }
 
         val connection = NotificationChannel(
@@ -91,6 +112,11 @@ object Notifier {
 
         // القناة القديمة صوتها ما بيتغيّرش بعد ما تتعمل، فبنمسحها ونستخدم الجديدة
         nm.deleteNotificationChannel(CHANNEL_DOSE_OLD)
+        nm.deleteNotificationChannel(CHANNEL_DOSE_V2)
+        nm.deleteNotificationChannel(CHANNEL_DOSE_V3)
+        nm.deleteNotificationChannel(CHANNEL_CAREGIVER_V1)
+        nm.deleteNotificationChannel(CHANNEL_ALERT_OLD)
+        nm.createNotificationChannel(caregiver)
 
         nm.createNotificationChannel(dose)
         nm.createNotificationChannel(alert)
@@ -197,10 +223,10 @@ object Notifier {
     }
 
     @SuppressLint("MissingPermission")
-    fun notifyAlert(ctx: Context, id: Int, title: String, text: String) {
+    fun notifyAlert(ctx: Context, id: Int, title: String, text: String, channel: String = CHANNEL_ALERT) {
         if (!canNotify(ctx)) return
 
-        val notification = NotificationCompat.Builder(ctx, CHANNEL_ALERT)
+        val notification = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat_khafagy)
             .setContentTitle(title)
             .setContentText(text)

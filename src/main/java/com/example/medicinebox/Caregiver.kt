@@ -193,7 +193,8 @@ class CaregiverWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
                         Notifier.notifyAlert(
                             c, key.hashCode(),
                             c.tr(R.string.cg_notif_title),
-                            c.tr(R.string.cg_notif_text, p.label.ifBlank { "—" }, h.dose, h.time)
+                            c.tr(R.string.cg_notif_text, p.label.ifBlank { "—" }, h.dose, h.time),
+                            Notifier.CHANNEL_CAREGIVER
                         )
                     }
                 }
@@ -378,7 +379,7 @@ fun CaregiverCard() {
                     scope.launch {
                         val r = CaregiverRepo.accept(ctx, codeInput)
                         busy = false
-                        if (r == null) { showEnter = false; msg = R.string.cg_added; reload() } else msg = r
+                        if (r == null) { Sfx.success(ctx); showEnter = false; msg = R.string.cg_added; reload() } else { Sfx.error(ctx); msg = r }
                     }
                 }) { Text(stringResource(R.string.cg_confirm), color = k.gold, fontWeight = FontWeight.Bold) }
             },

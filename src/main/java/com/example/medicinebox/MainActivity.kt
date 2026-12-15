@@ -155,6 +155,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         AuthStore.load(this)
         SeniorStore.load(this)
         OnboardStore.load(this)
+        Sfx.load(this)
+        Sfx.preload(this)
         AppLock.load(this)
         EmergencyStore.refresh(this)
         AuthRepo.refresh(this)
@@ -207,7 +209,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         }
                         // شاشات التعريف: أول مرة بس، بعد الفيديو
                         if (introDone && booted && !OnboardStore.done) {
-                            OnboardingScreen(onDone = { OnboardStore.finish(ctx) })
+                            OnboardingScreen(onDone = { OnboardStore.finish(ctx); Sfx.startup(ctx) })
                         }
                         // المزامنة: بتبدأ لما المستخدم يكون داخل، وبتسأله عن الموافقة أول مرة
                         LaunchedEffect(AuthRepo.signedIn) {
@@ -552,12 +554,14 @@ fun PrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: Int? = null,
-    gold: Boolean = false
+    gold: Boolean = false,
+    sound: Boolean = true
 ) {
     val k = LocalKhafagy.current
+    val sfxCtx = LocalContext.current
 
     Button(
-        onClick = onClick,
+        onClick = { if (sound) Sfx.click(sfxCtx); onClick() },
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
@@ -622,6 +626,8 @@ fun HomeScreen(
     val k = LocalKhafagy.current
 
     val stag = remember { StaggerState() }
+    val sfxCtx = LocalContext.current
+    LaunchedEffect(state.connected) { Sfx.onConnection(sfxCtx, state.connected) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = pagePadding(bottomPad),
@@ -721,7 +727,7 @@ fun HomeScreen(
                     index = i,
                     slot = state.slots[i],
                     pending = state.pending[i],
-                    onConfirm = { vm.confirm(i); Haptics.tick(hapticCtx) }
+                    onConfirm = { vm.confirm(i); Haptics.tick(hapticCtx); Sfx.confirm(hapticCtx) }
                 )
             }
 }
@@ -861,6 +867,7 @@ fun DoseCard(index: Int, slot: DoseSlot, pending: Boolean, onConfirm: () -> Unit
                 PrimaryButton(
                     text = stringResource(R.string.action_confirm_dose),
                     onClick = onConfirm,
+                    sound = false,
                     icon = R.drawable.ic_check,
                     gold = true,
                     modifier = Modifier.fillMaxWidth()
@@ -1560,7 +1567,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                 }
                                 androidx.compose.material3.Switch(
                                     checked = voice,
-                                    onCheckedChange = { voice = it; Voice.set(context, it) },
+                                    onCheckedChange = { voice = it; Voice.set(context, it); Sfx.toggle(context) },
                                     colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
                                 )
                             }

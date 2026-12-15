@@ -258,7 +258,7 @@ fun LockScreen() {
         now = System.currentTimeMillis()
     }
     val wait = ((AppLock.cooldownUntil - now) / 1000L).coerceAtLeast(0L)
-    val bioOk = AppLock.useBio && AppLock.bioAvailable(ctx)
+    val bioOk = remember { AppLock.useBio && AppLock.bioAvailable(ctx) }
     LaunchedEffect(Unit) { if (bioOk) AppLock.promptBio(ctx) }
 
     Box(
@@ -273,7 +273,7 @@ fun LockScreen() {
                 error = if (wait > 0) stringResource(R.string.x_lock_wait, wait.toInt())
                 else error?.let { stringResource(it) }
             ) { pin ->
-                if (AppLock.check(ctx, pin)) AppLock.unlock() else error = R.string.x_lock_wrong
+                if (AppLock.check(ctx, pin)) AppLock.unlock() else { error = R.string.x_lock_wrong; Sfx.error(ctx) }
             }
             if (bioOk) Text(
                 stringResource(R.string.x_bio_use), color = k.gold, fontWeight = FontWeight.Bold, fontSize = 15.sp,
@@ -393,8 +393,9 @@ private fun SwitchRow(title: String, hint: String?, checked: Boolean, onChange: 
             Text(title, color = k.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             if (hint != null) Text(hint, color = k.muted, fontSize = 12.sp)
         }
+        val sfxCtx = LocalContext.current
         Switch(
-            checked = checked, onCheckedChange = onChange,
+            checked = checked, onCheckedChange = { Sfx.toggle(sfxCtx); onChange(it) },
             colors = SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
         )
     }
@@ -426,6 +427,7 @@ fun ExtrasSettings(section: String) {
     val ctx = LocalContext.current
     val danger = Color(0xFFD64545)
 
+    val bioAvailable = remember { AppLock.bioAvailable(ctx) }
     var senior by remember { mutableStateOf(SeniorStore.on) }
     var showSetPin by remember { mutableStateOf(false) }
     var showDisablePin by remember { mutableStateOf(false) }
@@ -437,7 +439,11 @@ fun ExtrasSettings(section: String) {
     var restoredCount by remember { mutableStateOf(0) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) msg = if (Backup.export(ctx, uri)) R.string.x_bk_done else R.string.x_bk_fail
+        if (uri != null) {
+            val okExport = Backup.export(ctx, uri)
+            if (okExport) Sfx.saved(ctx) else Sfx.error(ctx)
+            msg = if (okExport) R.string.x_bk_done else R.string.x_bk_fail
+        }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) confirmRestore = uri
@@ -450,6 +456,9 @@ fun ExtrasSettings(section: String) {
                 SwitchRow(stringResource(R.string.x_senior), stringResource(R.string.x_senior_hint), senior) {
                     senior = it; SeniorStore.set(ctx, it)
                 }
+                SwitchRow(stringResource(R.string.x_sfx), stringResource(R.string.x_sfx_hint), Sfx.enabled) {
+                    Sfx.set(ctx, it); if (it) Sfx.confirm(ctx)
+                }
             }
         }
 
@@ -458,7 +467,7 @@ fun ExtrasSettings(section: String) {
                 SwitchRow(stringResource(R.string.x_lock), stringResource(R.string.x_lock_hint), AppLock.enabled) {
                     if (it) showSetPin = true else showDisablePin = true
                 }
-                if (AppLock.enabled && AppLock.bioAvailable(ctx)) {
+                if (AppLock.enabled && bioAvailable) {
                     SwitchRow(stringResource(R.string.x_bio), stringResource(R.string.x_bio_hint), AppLock.useBio) {
                         AppLock.setBio(ctx, it)
                     }
@@ -514,7 +523,7 @@ fun ExtrasSettings(section: String) {
             text = {
                 PinPad(stringResource(R.string.x_lock_enter_to_off), err) { pin ->
                     if (AppLock.check(ctx, pin)) { AppLock.clear(ctx); showDisablePin = false }
-                    else err = ctx.getString(R.string.x_lock_wrong)
+                    else { err = ctx.getString(R.string.x_lock_wrong); Sfx.error(ctx) }
                 }
             }
         )
@@ -532,6 +541,7 @@ fun ExtrasSettings(section: String) {
                 TextButton(onClick = {
                     val n = Backup.restore(ctx, uri)
                     restoredCount = n
+                    if (n >= 0) Sfx.success(ctx) else Sfx.error(ctx)
                     msg = if (n >= 0) R.string.x_bk_restored else R.string.x_bk_bad
                     confirmRestore = null
                 }) { Text(stringResource(R.string.x_bk_import), color = danger, fontWeight = FontWeight.Bold) }
@@ -610,6 +620,7 @@ private fun EmergencyDialog(onClose: () -> Unit) {
                 EmergencyStore.put(ctx, "name", name); EmergencyStore.put(ctx, "blood", blood)
                 EmergencyStore.put(ctx, "allergies", allergies); EmergencyStore.put(ctx, "conditions", conditions)
                 EmergencyStore.put(ctx, "cname", cname); EmergencyStore.put(ctx, "cphone", cphone)
+                Sfx.saved(ctx)
                 onClose()
             }) { Text(stringResource(R.string.x_save), color = k.gold, fontWeight = FontWeight.Bold) }
         },

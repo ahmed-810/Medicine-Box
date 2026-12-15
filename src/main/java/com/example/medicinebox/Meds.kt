@@ -676,8 +676,8 @@ fun MedsScreen(onClose: () -> Unit) {
             initial = m,
             isNew = MedStore.items.none { it.id == m.id },
             onDismiss = { editing = null },
-            onSave = { MedStore.upsert(ctx, it); editing = null },
-            onDelete = { MedStore.delete(ctx, m.id); editing = null }
+            onSave = { MedStore.upsert(ctx, it); Sfx.saved(ctx); editing = null },
+            onDelete = { MedStore.delete(ctx, m.id); Sfx.deleted(ctx); editing = null }
         )
     }
 }
