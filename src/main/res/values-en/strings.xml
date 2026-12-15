@@ -429,4 +429,7 @@
     <string name="x_bio_title">Unlock Khafagy</string>
     <string name="x_bio_use_pin">Use PIN</string>
     <string name="x_bio_use">Use fingerprint</string>
+    <string name="ch_cg_name">Caregiver alerts</string>
+    <string name="x_sfx">App sounds</string>
+    <string name="x_sfx_hint">Pill-bottle sounds on "Done" and when the box connects. Follows silent mode.</string>
 </resources>
