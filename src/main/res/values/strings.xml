@@ -429,4 +429,7 @@
     <string name="x_bio_title">افتح خفاجي</string>
     <string name="x_bio_use_pin">استخدم الـ PIN</string>
     <string name="x_bio_use">استخدم البصمة</string>
+    <string name="ch_cg_name">تنبيهات مقدّم الرعاية</string>
+    <string name="x_sfx">أصوات التطبيق</string>
+    <string name="x_sfx_hint">صوت علبة الدوا عند "تم" وعند اتصال الصندوق. بيتبع وضع الصامت.</string>
 </resources>
