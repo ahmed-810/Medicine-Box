@@ -682,7 +682,7 @@ fun HomeScreen(
                         Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconBadge(R.drawable.ic_pill_bottle, k.accentSoft, k.accent)
+                        IconBadge(R.drawable.ic_pill, k.accentSoft, k.accent)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -1447,14 +1447,14 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                     Staggered(3, stag) {
                         KCard {
                             Column(Modifier.padding(vertical = 6.dp)) {
-                                SettingsRow(R.drawable.ic_sun, stringResource(R.string.set_p_display), stringResource(R.string.set_p_display_hint), true) { page = "display" }
-                                SettingsRow(R.drawable.ic_clock, stringResource(R.string.set_p_alarm), stringResource(R.string.set_p_alarm_hint), false) { page = "alarm" }
+                                SettingsRow(R.drawable.ic_globe, stringResource(R.string.set_p_display), stringResource(R.string.set_p_display_hint), true) { page = "display" }
+                                SettingsRow(R.drawable.ic_bell, stringResource(R.string.set_p_alarm), stringResource(R.string.set_p_alarm_hint), false) { page = "alarm" }
                                 if (AuthRepo.available(context) && AuthRepo.signedIn) {
-                                    SettingsRow(R.drawable.ic_pill, stringResource(R.string.cg_title), stringResource(R.string.set_p_caregiver_hint), true) { page = "caregiver" }
+                                    SettingsRow(R.drawable.ic_users, stringResource(R.string.cg_title), stringResource(R.string.set_p_caregiver_hint), true) { page = "caregiver" }
                                 }
-                                SettingsRow(R.drawable.ic_info, stringResource(R.string.set_p_security), stringResource(R.string.set_p_security_hint), false) { page = "security" }
-                                SettingsRow(R.drawable.ic_plus, stringResource(R.string.x_em_title), stringResource(R.string.set_p_emergency_hint), true) { page = "emergency" }
-                                SettingsRow(R.drawable.ic_package, stringResource(R.string.x_bk_title), stringResource(R.string.set_p_backup_hint), false) { page = "backup" }
+                                SettingsRow(R.drawable.ic_shield, stringResource(R.string.set_p_security), stringResource(R.string.set_p_security_hint), false) { page = "security" }
+                                SettingsRow(R.drawable.ic_heart_pulse, stringResource(R.string.x_em_title), stringResource(R.string.set_p_emergency_hint), true) { page = "emergency" }
+                                SettingsRow(R.drawable.ic_cloud_up, stringResource(R.string.x_bk_title), stringResource(R.string.set_p_backup_hint), false) { page = "backup" }
                             }
                         }
                     }
@@ -1632,9 +1632,9 @@ private fun SettingsRow(icon: Int, title: String, subtitle: String, gold: Boolea
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (gold) k.gold else k.accent),
+            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(k.accent),
             contentAlignment = Alignment.Center
-        ) { KIcon(icon, if (gold) k.onGold else k.onAccent, 22.dp) }
+        ) { KIcon(icon, k.onAccent, 22.dp) }
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = k.text)
             Text(subtitle, fontSize = 13.sp, color = k.muted)

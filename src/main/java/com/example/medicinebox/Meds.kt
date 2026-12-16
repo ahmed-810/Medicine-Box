@@ -366,8 +366,8 @@ object MedStore {
  */
 object MedImages {
 
-    private const val MAX_SIDE = 512
-    private const val QUALITY = 80
+    private const val MAX_SIDE = 1280
+    private const val QUALITY = 90
 
     private val cache = object : android.util.LruCache<String, android.graphics.Bitmap>(24) {}
 
@@ -443,6 +443,30 @@ object MedImages {
     }
 
     /** للعرض في القوائم: بنفك الصورة بنص الحجم عشان تفضل خفيفة. */
+    /** للعرض الكبير والتكبير: الصورة كاملة الدقة من غير تصغير، عشان تفضل واضحة. */
+    fun loadFull(ctx: Context, id: Long, rev: Long): android.graphics.Bitmap? {
+        val f = file(ctx, id)
+        if (!f.exists()) return null
+        return android.graphics.BitmapFactory.decodeFile(f.path)
+    }
+
+    /** نسخة للمزامنة السحابية: لازم تبقى أقل من 900 كيلوبايت (حد Firestore). */
+    fun syncBytes(ctx: Context, id: Long): ByteArray? {
+        val raw = bytes(ctx, id) ?: return null
+        if (raw.size <= 800_000) return raw
+        val src = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return null
+        var side = 1024
+        var q = 80
+        while (true) {
+            val sc = minOf(1f, side.toFloat() / maxOf(src.width, src.height))
+            val b = android.graphics.Bitmap.createScaledBitmap(src, (src.width * sc).toInt().coerceAtLeast(1), (src.height * sc).toInt().coerceAtLeast(1), true)
+            val out = java.io.ByteArrayOutputStream()
+            b.compress(webpFormat(), q, out)
+            if (out.size() <= 800_000 || side <= 400) return out.toByteArray()
+            side = (side * 0.8f).toInt(); q = (q - 5).coerceAtLeast(60)
+        }
+    }
+
     fun load(ctx: Context, id: Long, rev: Long): android.graphics.Bitmap? {
         val key = "$id:$rev"
         cache.get(key)?.let { return it }
@@ -500,7 +524,7 @@ private fun MedPhoto(m: Medicine, size: Dp, onClick: (() -> Unit)? = null) {
                 .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
         )
     } else {
-        IconBadge(R.drawable.ic_pill_bottle, k.accentSoft, k.accent)
+        IconBadge(R.drawable.ic_pill, k.accentSoft, k.accent)
     }
 }
 
@@ -586,7 +610,7 @@ private fun Modifier.androidx_pointer(
 private fun MedPhotoViewer(m: Medicine, onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val bmp by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, m.id, m.photoRev) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MedImages.load(ctx, m.id, m.photoRev) }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MedImages.loadFull(ctx, m.id, m.photoRev) }
     }
     bmp?.let { PhotoViewer(it, m.name, onClose) }
 }
@@ -890,7 +914,7 @@ private fun ActionTile(res: Int, label: String, busy: Boolean = false, onClick: 
                     modifier = Modifier.size(22.dp), color = k.gold, strokeWidth = 2.dp
                 )
             } else {
-                KIcon(res, k.gold, 26.dp)
+                KIcon(res, k.accent, 26.dp)
             }
         }
         Text(label, fontSize = 11.sp, color = k.muted, maxLines = 1)
@@ -1180,8 +1204,23 @@ private fun MedEditScreen(
                             }
                             codeMsg = ctx.getString(R.string.code_ean_known, known.name)
                         } else {
-                            val country = ctx.getString(if (r.egypt) R.string.country_egypt else R.string.country_other)
-                            codeMsg = ctx.getString(R.string.code_ean, r.code, country) + "\n" + ctx.getString(R.string.code_ean_note)
+                            val hits = DrugDb.byBarcode(ctx, r.code)
+                            if (hits.size == 1) {
+                                val h = hits[0]
+                                if (name.isBlank()) {
+                                    name = h.nameEn
+                                    pickedName = h.nameEn
+                                    if (ingredient.isBlank()) ingredient = h.sci
+                                }
+                                codeMsg = ctx.getString(R.string.code_ean_db, h.nameEn)
+                            } else if (hits.size > 1) {
+                                suggestions = hits.take(8)
+                                pickedName = null
+                                codeMsg = ctx.getString(R.string.code_ean_multi, hits.size)
+                            } else {
+                                val country = ctx.getString(if (r.egypt) R.string.country_egypt else R.string.country_other)
+                                codeMsg = ctx.getString(R.string.code_ean, r.code, country) + "\n" + ctx.getString(R.string.code_ean_note)
+                            }
                         }
                     }
                     CodeResult.Unknown -> codeMsg = ctx.getString(R.string.code_unknown)
@@ -1296,7 +1335,7 @@ private fun MedEditScreen(
                                     if (shown != null) viewerBmp = shown
                                     else scope.launch {
                                         viewerBmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                            MedImages.load(ctx, initial.id, initial.photoRev)
+                                            MedImages.loadFull(ctx, initial.id, initial.photoRev)
                                         }
                                     }
                                 },
@@ -1312,7 +1351,7 @@ private fun MedEditScreen(
                             } else if (!removePhoto && initial.photoRev != 0L) {
                                 MedPhoto(initial, 104.dp)
                             } else {
-                                KIcon(R.drawable.ic_image_plus, k.muted, 40.dp)
+                                KIcon(R.drawable.ic_image, k.muted, 40.dp)
                             }
                         }
 
@@ -1381,7 +1420,7 @@ private fun MedEditScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            IconBadge(R.drawable.ic_qr, k.accentSoft, k.gold)
+                            IconBadge(R.drawable.ic_qr, k.accentSoft, k.accent)
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(R.string.scan_code_title), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.text)
                                 Text(stringResource(R.string.scan_code_sub), fontSize = 12.sp, color = k.muted)
@@ -1407,7 +1446,7 @@ private fun MedEditScreen(
                                 .clickable(enabled = canOpen) { showInfo = true }
                                 .androidx_semantics(stringResource(R.string.med_details)),
                             contentAlignment = Alignment.Center
-                        ) { KIcon(R.drawable.ic_more_vert, if (canOpen) k.gold else k.muted, 20.dp) }
+                        ) { KIcon(R.drawable.ic_more_vert, if (canOpen) k.accent else k.muted, 20.dp) }
                     }
                 ) {
                     OutlinedTextField(

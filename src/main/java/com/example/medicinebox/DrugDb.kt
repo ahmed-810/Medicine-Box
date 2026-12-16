@@ -10,7 +10,8 @@ data class DrugHit(
     val sci: String,
     val maker: String = "",
     val cls: String = "",
-    val route: String = ""
+    val route: String = "",
+    val barcode: String = ""
 )
 
 /** بيقرا سجل CSV كامل (ممكن يمتد على أكتر من سطر لو فيه حقل بين تنصيص وجواه سطر جديد). */
@@ -60,6 +61,7 @@ object DrugDb {
     private var keyEn: Array<String> = emptyArray()
     private var keyAr: Array<String> = emptyArray()
     private var byFirstWord: Map<String, List<Int>> = emptyMap()
+    private var byBarcode: Map<String, List<Int>> = emptyMap()
 
     private fun words(s: String): List<String> =
         s.uppercase().split(Regex("[^A-Z]+")).filter { it.length >= 3 }
@@ -82,9 +84,10 @@ object DrugDb {
                 val iMaker = cols.indexOf("manufacturer")
                 val iCls = cols.indexOf("drug_class")
                 val iRoute = cols.indexOf("route")
+                val iBar = cols.indexOf("barcode")
                 if (iEn < 0) return
 
-                val list = ArrayList<DrugHit>(26000)
+                val list = ArrayList<DrugHit>(32000)
                 val seen = HashSet<String>()
 
                 var line = r.readCsvRecord()
@@ -99,7 +102,8 @@ object DrugDb {
                                 f.getOrNull(iSci)?.trim().orEmpty(),
                                 f.getOrNull(iMaker)?.trim().orEmpty(),
                                 f.getOrNull(iCls)?.trim().orEmpty(),
-                                f.getOrNull(iRoute)?.trim().orEmpty()
+                                f.getOrNull(iRoute)?.trim().orEmpty(),
+                                if (iBar >= 0) f.getOrNull(iBar)?.trim().orEmpty() else ""
                             )
                         )
                     }
@@ -115,6 +119,11 @@ object DrugDb {
                     words(d.nameEn).firstOrNull()?.let { m.getOrPut(it) { ArrayList() }.add(idx) }
                 }
                 byFirstWord = m
+                val bm = HashMap<String, MutableList<Int>>()
+                list.forEachIndexed { idx, d ->
+                    if (d.barcode.isNotEmpty()) bm.getOrPut(d.barcode.trimStart('0')) { ArrayList() }.add(idx)
+                }
+                byBarcode = bm
                 available = list.isNotEmpty()
             }
         }
@@ -179,5 +188,12 @@ object DrugDb {
         val k = name.trim().lowercase()
         val i = keyEn.indexOf(k).takeIf { it >= 0 } ?: keyAr.indexOf(k)
         return if (i >= 0) items[i] else null
+    }
+
+    /** الأدوية اللي ليها الباركود ده (ممكن أكتر من دواء لنفس الباركود — وقتها المستخدم هو اللي يختار). */
+    fun byBarcode(ctx: Context, code: String): List<DrugHit> {
+        load(ctx)
+        if (!available) return emptyList()
+        return byBarcode[code.trim().trimStart('0')]?.map { items[it] }.orEmpty()
     }
 }

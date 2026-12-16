@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -215,7 +216,7 @@ fun LoginScreen(onDone: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.auth_or), color = k.muted, fontSize = 12.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SocialButton("Google", Modifier.weight(1f)) { social { AuthRepo.google(it, allowCreate = creating) } }
+                        SocialButton("Google", Modifier.weight(1f), R.drawable.ic_google) { social { AuthRepo.google(it, allowCreate = creating) } }
                         if (AuthConfig.APPLE_ENABLED) {
                             SocialButton("Apple", Modifier.weight(1f)) { social { AuthRepo.apple(it) } }
                         }
@@ -254,7 +255,7 @@ fun LoginScreen(onDone: () -> Unit) {
 }
 
 @Composable
-private fun SocialButton(label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun SocialButton(label: String, modifier: Modifier, icon: Int? = null, onClick: () -> Unit) {
     val k = LocalKhafagy.current
     Box(
         modifier
@@ -263,7 +264,10 @@ private fun SocialButton(label: String, modifier: Modifier, onClick: () -> Unit)
             .then(Modifier.clickable { onClick() }),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = k.text, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (icon != null) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(icon), null, Modifier.size(20.dp))
+            Text(label, color = k.text, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        }
     }
 }
 

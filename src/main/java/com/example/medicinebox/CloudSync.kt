@@ -183,7 +183,7 @@ object CloudSync {
             if (m.photoRev <= 0) continue
             val key = "photoUp_${u}_${m.id}"
             if (p(c).getLong(key, -1L) == m.photoRev) continue
-            val bytes = MedImages.bytes(c, m.id) ?: continue
+            val bytes = MedImages.syncBytes(c, m.id) ?: continue
             if (bytes.size > 900_000) continue   // حد المستند في Firestore حوالي 1MB
             db().document("users/$u/photos/${m.id}")
                 .set(mapOf("rev" to m.photoRev, "data" to Blob.fromBytes(bytes))).await()
