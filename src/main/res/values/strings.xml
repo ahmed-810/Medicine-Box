@@ -434,4 +434,11 @@
     <string name="ch_cg_name">تنبيهات مقدّم الرعاية</string>
     <string name="x_sfx">أصوات التطبيق</string>
     <string name="x_sfx_hint">صوت علبة الدوا عند "تم" وعند اتصال الصندوق. بيتبع وضع الصامت.</string>
+    <string name="tr_translate">ترجمة للعربي</string>
+    <string name="tr_show_original">عرض النص الأصلي</string>
+    <string name="tr_working">بنترجم... أول مرة بينزّل نموذج الترجمة (حوالي 30 ميجا) ومحتاج إنترنت.</string>
+    <string name="tr_failed">مقدرناش نترجم دلوقتي (اتأكد من الإنترنت أول مرة). ده النص الأصلي:</string>
+    <string name="tr_note">ترجمة آلية على الموبايل وممكن تكون مش دقيقة. المرجع هو النص الإنجليزي ونشرة العلبة، وراجع الصيدلي أو الطبيب.</string>
+    <string name="card_no_expiry">من غير تاريخ صلاحية — اضغط وضيفه</string>
+    <string name="expiry_hint">اكتب الشهر والسنة المطبوعين على العلبة (EXP). من غيرهم التطبيق مش هيقدر ينبهك قبل ما الدوا ينتهي. ممكن تقراه بزرار "قراءة العلبة" بالكاميرا.</string>
 </resources>
