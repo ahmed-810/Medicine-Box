@@ -43,7 +43,9 @@ object LeafletTranslate {
     suspend fun translate(ctx: Context, text: String): Result<String> = runCatching {
         synchronized(cache) { cache[text] }?.let { return@runCatching it }
         translator.downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
-        val result = chunks(text).joinToString("\n") { translator.translate(it).await() }
+        val parts = ArrayList<String>()
+        for (c in chunks(text)) parts.add(translator.translate(c).await())
+        val result = parts.joinToString("\n")
         synchronized(cache) { cache[text] = result }
         result
     }
