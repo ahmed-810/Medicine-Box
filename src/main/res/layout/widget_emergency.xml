@@ -3,7 +3,7 @@
     android:id="@+id/w_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_emg_bg"
     android:gravity="center_vertical"
     android:orientation="vertical"
     android:padding="12dp">
@@ -14,7 +14,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="#FFE2BD6A"
+        android:textColor="@color/w_emg_title"
         android:textSize="14sp"
         android:textStyle="bold" />
 
@@ -24,6 +24,6 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="#FFE8ECF5"
+        android:textColor="@color/w_emg_sub"
         android:textSize="12sp" />
 </LinearLayout>
