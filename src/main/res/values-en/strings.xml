@@ -434,4 +434,11 @@
     <string name="ch_cg_name">Caregiver alerts</string>
     <string name="x_sfx">App sounds</string>
     <string name="x_sfx_hint">Pill-bottle sounds on "Done" and when the box connects. Follows silent mode.</string>
+    <string name="tr_translate">Translate to Arabic</string>
+    <string name="tr_show_original">Show original text</string>
+    <string name="tr_working">Translating... the first time it downloads the translation model (about 30 MB) and needs internet.</string>
+    <string name="tr_failed">Could not translate right now (check your internet the first time). Original text:</string>
+    <string name="tr_note">Machine translation on your phone; it may be inaccurate. The English text and the box leaflet are the reference. Ask your pharmacist or doctor.</string>
+    <string name="card_no_expiry">No expiry date — tap to add</string>
+    <string name="expiry_hint">Enter the month and year printed on the box (EXP). Without it the app cannot warn you before the medicine expires. You can also read it with the "scan box" camera button.</string>
 </resources>
