@@ -859,6 +859,8 @@ private fun MedCard(m: Medicine, onPhoto: () -> Unit, onClick: () -> Unit) {
                     fontWeight = if (expLeft <= MedStore.EXPIRY_WARN_DAYS) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (expLeft <= MedStore.EXPIRY_WARN_DAYS) k.gold else k.muted
                 )
+            } else {
+                Text(stringResource(R.string.card_no_expiry), fontSize = 12.sp, color = k.gold)
             }
         }
     }
@@ -1046,7 +1048,7 @@ private fun MedEditScreen(
     var viewerBmp by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val nowCal = remember { java.util.Calendar.getInstance() }
     val thisYear = nowCal.get(java.util.Calendar.YEAR)
-    var expiryOn by remember { mutableStateOf(initial.expiryYm > 0) }
+    var expiryOn by remember { mutableStateOf(initial.expiryYm > 0 || isNew) }
     var expMonth by remember {
         mutableStateOf(if (initial.expiryYm > 0) initial.expiryYm % 100 else nowCal.get(java.util.Calendar.MONTH) + 1)
     }
@@ -1596,6 +1598,8 @@ private fun MedEditScreen(
                         IconChip(null, stringResource(R.string.expiry_none), !expiryOn) { expiryOn = false }
                         IconChip(null, stringResource(R.string.expiry_set), expiryOn) { expiryOn = true }
                     }
+
+                    Text(stringResource(R.string.expiry_hint), fontSize = 12.sp, color = k.muted)
 
                     if (expiryOn) {
                         NumberStepper(stringResource(R.string.f_exp_month), expMonth, 1, 12) { expMonth = it }

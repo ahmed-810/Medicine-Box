@@ -240,6 +240,7 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
     val stag = remember { StaggerState() }
     var picked by remember { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
+    var translateOn by rememberSaveable { mutableStateOf(false) }
     val current = ingredients.getOrNull(picked)
 
     val state by produceState<InfoResult?>(null, current, retry) {
@@ -335,7 +336,8 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
                                 title = stringResource(DrugInfo.titleRes(key)),
                                 text = text,
                                 startOpen = i == 0,
-                                stateKey = "$current-$key"
+                                stateKey = "$current-$key",
+                                translate = translateOn
                             )
                         }
                     }
@@ -343,6 +345,28 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
                     InfoResult.NotFound -> NoteCard(R.string.info_notfound)
 
                     InfoResult.Offline -> NoteCard(R.string.info_offline, retry = { retry++ })
+                }
+
+                // ---------- ترجمة النشرة ----------
+                if (state is InfoResult.Ok) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (translateOn) k.accent else k.surface2)
+                            .clickable { translateOn = !translateOn }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        KIcon(R.drawable.ic_globe, if (translateOn) k.onAccent else k.accent, 18.dp)
+                        Text(
+                            stringResource(if (translateOn) R.string.tr_show_original else R.string.tr_translate),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (translateOn) k.onAccent else k.text
+                        )
+                    }
+                    if (translateOn) Text(stringResource(R.string.tr_note), fontSize = 12.sp, color = k.muted)
                 }
 
                 // ---------- المصدر والتنبيه ----------
@@ -395,9 +419,16 @@ private fun NoteCard(text: Int, retry: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun LeafletSection(title: String, text: String, startOpen: Boolean, stateKey: String) {
+private fun LeafletSection(title: String, text: String, startOpen: Boolean, stateKey: String, translate: Boolean = false) {
     val k = LocalKhafagy.current
+    val ctx = LocalContext.current
     var open by rememberSaveable(stateKey) { mutableStateOf(startOpen) }
+
+    // null = لسه بيترجم، Result = خلص (نجح أو فشل)
+    val tr by produceState<Result<String>?>(null, text, translate, open) {
+        value = null
+        if (translate && open) value = LeafletTranslate.translate(ctx, text)
+    }
 
     KCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -411,8 +442,14 @@ private fun LeafletSection(title: String, text: String, startOpen: Boolean, stat
                 }
             }
             if (open) {
+                val done = tr?.getOrNull()
+                if (translate && tr == null) {
+                    Text(stringResource(R.string.tr_working), fontSize = 13.sp, color = k.muted)
+                } else if (translate && tr?.isFailure == true) {
+                    Text(stringResource(R.string.tr_failed), fontSize = 13.sp, color = k.gold)
+                }
                 Text(
-                    text,
+                    done ?: text,
                     fontSize = 13.sp,
                     lineHeight = 20.sp,
                     color = k.ink2,
