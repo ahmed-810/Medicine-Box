@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash_bg">#FF0A1226</color>
+    <color name="w_emg_title">#FFE2BD6A</color>
+    <color name="w_emg_sub">#FFE8ECF5</color>
 </resources>
