@@ -441,4 +441,5 @@
     <string name="tr_note">Machine translation on your phone; it may be inaccurate. The English text and the box leaflet are the reference. Ask your pharmacist or doctor.</string>
     <string name="card_no_expiry">No expiry date — tap to add</string>
     <string name="expiry_hint">Enter the month and year printed on the box (EXP). Without it the app cannot warn you before the medicine expires. You can also read it with the "scan box" camera button.</string>
+    <string name="scan_no_exp">Could not read the expiry date from the photo — retake it close to the EXP line, or enter it by hand</string>
 </resources>
