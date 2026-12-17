@@ -1165,6 +1165,7 @@ private fun MedEditScreen(
                 expMonth = ym % 100
                 printedParts.add(ctx.getString(R.string.code_read_exp, String.format("%02d/%d", ym % 100, ym / 100)))
             }
+            if (printedParts.isEmpty()) printedParts.add(ctx.getString(R.string.scan_no_exp))
             CodeScan.batchFromText(text)?.let { printedParts.add(ctx.getString(R.string.code_batch, it)) }
             if (printedParts.isNotEmpty()) codeMsg = printedParts.joinToString(" • ")
             if (newPhoto == null && initial.photoRev == 0L) {

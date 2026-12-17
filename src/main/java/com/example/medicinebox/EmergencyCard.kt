@@ -120,6 +120,18 @@ class EmergencyWidget : AppWidgetProvider() {
             val name = EmergencyStore.get(ctx, "name")
             v.setTextViewText(R.id.w_sub, if (name.isBlank()) ctx.tr(R.string.x_em_widget_tap) else ctx.tr(R.string.x_em_widget_tap_name, name))
             v.setOnClickPendingIntent(R.id.w_root, EmergencyActivity.pending(ctx))
+
+            // لو المستخدم اختار نهاري أو ليلي من إعدادات التطبيق، الودجت تتبعه. "تلقائي" بيتبع الموبايل (من الموارد).
+            val forced = when (ThemeStore.saved(ctx)) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+                ThemeMode.SYSTEM -> null
+            }
+            if (forced != null) {
+                v.setInt(R.id.w_root, "setBackgroundResource", if (forced) R.drawable.widget_bg_dark else R.drawable.widget_bg_light)
+                v.setTextColor(R.id.w_title, if (forced) 0xFFE2BD6A.toInt() else 0xFF0C1A38.toInt())
+                v.setTextColor(R.id.w_sub, if (forced) 0xFFE8ECF5.toInt() else 0xFF0D2A5E.toInt())
+            }
             return v
         }
 

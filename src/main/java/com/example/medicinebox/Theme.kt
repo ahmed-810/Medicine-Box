@@ -55,6 +55,7 @@ object ThemeStore {
 
         // الويدجت تتبع نفس الوضع (نهاري / ليلي)
         KhafagyWidgets.updateAll(context)
+        EmergencyWidget.updateAll(context)
     }
 }
 
