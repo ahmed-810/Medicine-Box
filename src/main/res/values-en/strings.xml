@@ -442,4 +442,16 @@
     <string name="card_no_expiry">No expiry date — tap to add</string>
     <string name="expiry_hint">Enter the month and year printed on the box (EXP). Without it the app cannot warn you before the medicine expires. You can also read it with the "scan box" camera button.</string>
     <string name="scan_no_exp">Could not read the expiry date from the photo — retake it close to the EXP line, or enter it by hand</string>
+    <string name="dg_title">Possible duplicate dose</string>
+    <string name="dg_text">%1$s (or a medicine with the same active ingredient) was taken %2$s ago. That is less than half the scheduled gap between its doses. Make sure you are not repeating the dose; if unsure ask your doctor or pharmacist.</string>
+    <string name="dg_ago_m">%1$s min</string>
+    <string name="dg_ago_h">%1$s h %2$s min</string>
+    <string name="dg_take_anyway">Take it anyway</string>
+    <string name="dg_cancel">Cancel</string>
+    <string name="tv_title">Travel mode: keep home time zone</string>
+    <string name="tv_hint">Dose times stay on your home time zone wherever you travel (instead of the local time zone).</string>
+    <string name="tv_home">Home time zone: %1$s</string>
+    <string name="tv_ask">Ask me when the time zone changes</string>
+    <string name="tv_notif_title">Time zone changed</string>
+    <string name="tv_notif_text">If you are travelling: go to Settings > Alerts and choose whether dose times stay on your home time zone or follow the current place.</string>
 </resources>
