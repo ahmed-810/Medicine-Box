@@ -442,4 +442,16 @@
     <string name="card_no_expiry">من غير تاريخ صلاحية — اضغط وضيفه</string>
     <string name="expiry_hint">اكتب الشهر والسنة المطبوعين على العلبة (EXP). من غيرهم التطبيق مش هيقدر ينبهك قبل ما الدوا ينتهي. ممكن تقراه بزرار "قراءة العلبة" بالكاميرا.</string>
     <string name="scan_no_exp">ماقدرتش أقرا تاريخ الصلاحية من الصورة — صوّر السطر المكتوب عليه EXP قريب وواضح، أو اكتبه بإيدك</string>
+    <string name="dg_title">ممكن تكون جرعة مكررة</string>
+    <string name="dg_text">%1$s (أو دواء بنفس المادة الفعالة) اتاخد من %2$s. ده أقل من نص الفاصل المجدول بين جرعاته. اتأكد إنك مش بتكرر الجرعة، ولو مش متأكد اسأل الدكتور أو الصيدلي.</string>
+    <string name="dg_ago_m">%1$s دقيقة</string>
+    <string name="dg_ago_h">%1$s ساعة و%2$s دقيقة</string>
+    <string name="dg_take_anyway">خدتها برضه</string>
+    <string name="dg_cancel">إلغاء</string>
+    <string name="tv_title">وضع السفر: خليك على توقيت بلدك</string>
+    <string name="tv_hint">مواعيد الجرعات تفضل بتوقيت بلدك مهما سافرت (بدل توقيت المكان اللي إنت فيه).</string>
+    <string name="tv_home">توقيت بلدك: %1$s</string>
+    <string name="tv_ask">اسألني لما المنطقة الزمنية تتغير</string>
+    <string name="tv_notif_title">المنطقة الزمنية اتغيرت</string>
+    <string name="tv_notif_text">لو سافرت: من الإعدادات > التنبيهات اختار تفضل مواعيد الجرعات بتوقيت بلدك ولا بتوقيت المكان الحالي.</string>
 </resources>
