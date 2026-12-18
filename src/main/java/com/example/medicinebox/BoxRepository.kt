@@ -666,6 +666,8 @@ object BoxRepository {
                     )
                 }
 
+                MealPlan.onStatus(app)
+
                 val newPending = List(4) { i -> (pendingMask shr i) and 1 == 1 }
                 val oldPending = _state.value.pending
 

@@ -802,6 +802,33 @@ private fun MedCard(m: Medicine, onPhoto: () -> Unit, onClick: () -> Unit) {
                 color = if (low) k.gold else k.text
             )
 
+            // الدواء قرّب يخلص: زرار يبعت طلب إعادة للصيدلية (واتساب أو أي تطبيق)
+            if (low) {
+                val reorderCtx = androidx.compose.ui.platform.LocalContext.current
+                Text(
+                    stringResource(R.string.reorder_btn),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = k.accent,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .clickable {
+                            val txt = reorderCtx.getString(
+                                R.string.reorder_text,
+                                (m.name + if (m.dose.isNotBlank()) " " + m.dose else ""),
+                                m.pillsLeft.toString()
+                            )
+                            val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, txt)
+                            }
+                            reorderCtx.startActivity(
+                                android.content.Intent.createChooser(i, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                )
+            }
+
             // الجدول (لو مش كل يوم)
             // (stringResource لازم يتنادى جوه Composable، فنجهّز أسماء الأيام الأول)
             val dayLabels = listOf(

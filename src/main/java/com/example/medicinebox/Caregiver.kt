@@ -173,6 +173,8 @@ object CaregiverRepo {
 /** شغل خلفي كل 15 دقيقة (أقل مدة بيسمح بيها أندرويد) بيدوّر على جرعات فاتت عند المرضى المتابَعين */
 class CaregiverWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
+    private companion object { const val ESCALATE_AFTER_MS = 60L * 60L * 1000L }
+
     override suspend fun doWork(): Result {
         val c = applicationContext
         if (!AuthRepo.available(c) || FirebaseAuth.getInstance().currentUser == null) return Result.success()
@@ -184,22 +186,46 @@ class CaregiverWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
             val seen = (prefs.getStringSet("seen", emptySet()) ?: emptySet()).toMutableSet()
             val since = dayString(-1)
 
+            // التصعيد: أول تنبيه لما الجرعة تفوت، ولو فاتت أكتر من ساعة ولسه (ما اتاخدتش) تنبيه تاني أشد مرة واحدة
+            val now = System.currentTimeMillis()
+            val firstAt = (prefs.getStringSet("esc1", emptySet()) ?: emptySet())
+                .mapNotNull { e -> e.substringAfterLast('=').toLongOrNull()?.let { e.substringBeforeLast('=') to it } }
+                .toMap().toMutableMap()
+            val done2 = (prefs.getStringSet("esc2", emptySet()) ?: emptySet()).toMutableSet()
+
             for (p in CaregiverRepo.listPatients()) {
                 val hist = runCatching { CaregiverRepo.recentHistory(p.uid, 30) }.getOrNull() ?: continue
                 for (h in hist) {
                     if (h.taken) continue
                     val key = "${p.uid}|${h.date}|${h.time}|${h.dose}"
+                    val label = p.label.ifBlank { "—" }
                     if (seen.add(key) && !firstRun && h.date >= since) {
+                        firstAt[key] = now
                         Notifier.notifyAlert(
                             c, key.hashCode(),
                             c.tr(R.string.cg_notif_title),
-                            c.tr(R.string.cg_notif_text, p.label.ifBlank { "—" }, h.dose, h.time),
+                            c.tr(R.string.cg_notif_text, label, h.dose, h.time),
                             Notifier.CHANNEL_CAREGIVER
                         )
+                    } else {
+                        val t1 = firstAt[key]
+                        if (t1 != null && key !in done2 && now - t1 >= ESCALATE_AFTER_MS && h.date >= since) {
+                            done2.add(key)
+                            Notifier.notifyAlert(
+                                c, key.hashCode() + 1,
+                                c.tr(R.string.cg_esc_title),
+                                c.tr(R.string.cg_esc_text, label, h.dose, h.time),
+                                Notifier.CHANNEL_CAREGIVER
+                            )
+                        }
                     }
                 }
             }
-            prefs.edit().putStringSet("seen", seen.toList().takeLast(300).toSet()).apply()
+            prefs.edit()
+                .putStringSet("seen", seen.toList().takeLast(300).toSet())
+                .putStringSet("esc1", firstAt.entries.sortedBy { it.value }.takeLast(200).map { "${it.key}=${it.value}" }.toSet())
+                .putStringSet("esc2", done2.toList().takeLast(200).toSet())
+                .apply()
             Result.success()
         } catch (e: Exception) {
             Result.retry()

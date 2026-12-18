@@ -29,6 +29,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1574,6 +1575,70 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                     selected = altMin,
                                     label = { stringResource(R.string.unit_min, it.toString()) }
                                 ) { altMin = it; BoxRepository.setAlertAfterMinutes(context, it) }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Staggered(2, stag) {
+                        var on by remember { mutableStateOf(MealPlan.enabled(context)) }
+                        var tick by remember { mutableIntStateOf(0) }
+                        val slotCount = DoseAlarms.savedCount(context).let { if (it <= 0) 4 else it.coerceAtMost(4) }
+                        val mealNames = listOf(R.string.meal_breakfast, R.string.meal_lunch, R.string.meal_dinner)
+                        KCard {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(stringResource(R.string.meal_title), color = k.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        Text(stringResource(R.string.meal_hint), color = k.muted, fontSize = 12.sp)
+                                    }
+                                    androidx.compose.material3.Switch(
+                                        checked = on,
+                                        onCheckedChange = { on = it; MealPlan.setEnabled(context, it) },
+                                        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
+                                    )
+                                }
+                                if (on) {
+                                    key(tick) {
+                                        for (meal in 0..2) {
+                                            val mins = MealPlan.mealMinutes(context, meal)
+                                            Row(
+                                                Modifier.fillMaxWidth().clickable {
+                                                    android.app.TimePickerDialog(context, { _, h, m ->
+                                                        MealPlan.setMeal(context, meal, h * 60 + m); tick++
+                                                    }, mins / 60, mins % 60, true).show()
+                                                },
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(stringResource(mealNames[meal]), color = k.text, fontSize = 14.sp)
+                                                Text("%02d:%02d".format(mins / 60, mins % 60), color = k.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                            }
+                                        }
+                                        for (slot in 0 until slotCount) {
+                                            ChoiceRow(
+                                                title = stringResource(R.string.meal_dose_link, (slot + 1).toString()),
+                                                options = listOf(-1, 0, 1, 2),
+                                                selected = MealPlan.link(context, slot),
+                                                label = { if (it < 0) stringResource(R.string.meal_fixed) else stringResource(mealNames[it]) }
+                                            ) { MealPlan.setLink(context, slot, it); tick++ }
+                                            if (MealPlan.link(context, slot) >= 0) {
+                                                ChoiceRow(
+                                                    title = stringResource(R.string.meal_offset),
+                                                    options = listOf(-30, 0, 30, 60),
+                                                    selected = MealPlan.offset(context, slot),
+                                                    label = {
+                                                        if (it < 0) stringResource(R.string.meal_before, (-it).toString())
+                                                        else if (it == 0) stringResource(R.string.meal_with)
+                                                        else stringResource(R.string.meal_after, it.toString())
+                                                    }
+                                                ) { MealPlan.setOffset(context, slot, it); tick++ }
+                                                MealPlan.slotMinutes(context, slot)?.let { m ->
+                                                    Text(stringResource(R.string.meal_result, (slot + 1).toString(), "%02d:%02d".format(m / 60, m % 60)), color = k.muted, fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
