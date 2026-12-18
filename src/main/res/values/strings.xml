@@ -454,4 +454,20 @@
     <string name="tv_ask">اسألني لما المنطقة الزمنية تتغير</string>
     <string name="tv_notif_title">المنطقة الزمنية اتغيرت</string>
     <string name="tv_notif_text">لو سافرت: من الإعدادات > التنبيهات اختار تفضل مواعيد الجرعات بتوقيت بلدك ولا بتوقيت المكان الحالي.</string>
+    <string name="reorder_btn">اطلب الدواء (واتساب أو أي تطبيق)</string>
+    <string name="reorder_text">السلام عليكم، محتاج أعيد طلب: %1$s (فاضل عندي %2$s حبة). ممكن تجهزهولي؟</string>
+    <string name="meal_title">مواعيد الجرعات مع الوجبات</string>
+    <string name="meal_hint">حدد مواعيد وجباتك واربط كل جرعة بوجبة (قبلها أو بعدها). لما تغيّر ميعاد وجبة، ميعاد الجرعة بيتظبط على الصندوق لوحده.</string>
+    <string name="meal_breakfast">الفطار</string>
+    <string name="meal_lunch">الغدا</string>
+    <string name="meal_dinner">العشا</string>
+    <string name="meal_dose_link">الجرعة %1$s</string>
+    <string name="meal_fixed">ثابتة</string>
+    <string name="meal_offset">الميعاد بالنسبة للوجبة</string>
+    <string name="meal_before">قبلها %1$s د</string>
+    <string name="meal_with">معاها</string>
+    <string name="meal_after">بعدها %1$s د</string>
+    <string name="meal_result">الجرعة %1$s هتتضبط على %2$s</string>
+    <string name="cg_esc_title">تنبيه تاني: الجرعة لسه فايتة</string>
+    <string name="cg_esc_text">%1$s: جرعة %2$s الساعة %3$s فاتت من أكتر من ساعة. يفضّل تتصل بيه وتتأكد إنه بخير.</string>
 </resources>
