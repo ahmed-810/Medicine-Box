@@ -144,6 +144,21 @@ object Notifier {
 
     /** إشعار موعد الدواء: بملء الشاشة، وفيه زرار "تم" و"أجّل". */
     @SuppressLint("MissingPermission")
+    /** إشعار معلومة بسيط (بيفتح التطبيق). */
+    fun notifyInfo(ctx: Context, id: Int, title: String, text: String) {
+        if (!canNotify(ctx)) return
+        val n = NotificationCompat.Builder(ctx, CHANNEL_ALERT)
+            .setSmallIcon(R.drawable.ic_stat_khafagy)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent(ctx))
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(id, n) }
+    }
+
     fun notifyDose(ctx: Context, doseNumber: Int, time: String) {
         if (!canNotify(ctx)) return
 
@@ -612,7 +627,7 @@ object BoxRepository {
 
     /** يضبط ساعة الصندوق (RTC) على وقت الموبايل الحالي */
     fun syncBoxClock() {
-        val c = java.util.Calendar.getInstance()
+        val c = TravelMode.calendar(app)
 
         // Locale.US عشان الأرقام تتبعت إنجليزي حتى لو الموبايل عربي
         val command = String.format(

@@ -128,9 +128,9 @@ class EmergencyWidget : AppWidgetProvider() {
                 ThemeMode.SYSTEM -> null
             }
             if (forced != null) {
-                v.setInt(R.id.w_root, "setBackgroundResource", if (forced) R.drawable.widget_bg_dark else R.drawable.widget_bg_light)
+                v.setInt(R.id.w_root, "setBackgroundResource", if (forced) R.drawable.widget_emg_blue else R.drawable.widget_bg_light)
                 v.setTextColor(R.id.w_title, if (forced) 0xFFE2BD6A.toInt() else 0xFF0C1A38.toInt())
-                v.setTextColor(R.id.w_sub, if (forced) 0xFFE8ECF5.toInt() else 0xFF0D2A5E.toInt())
+                v.setTextColor(R.id.w_sub, if (forced) 0xFFF3DFA6.toInt() else 0xFF0D2A5E.toInt())
             }
             return v
         }

@@ -148,6 +148,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // بتتسلّم لشاشة اللوجو المتحركة جوه التطبيق من غير ما يبان فرق
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        TravelMode.init(this)
 
         enableEdgeToEdge()
         ThemeStore.load(this)
@@ -722,14 +723,39 @@ fun HomeScreen(
 
             items(state.doseCount) { i ->
  val hapticCtx = LocalContext.current
+ var dgText by remember { mutableStateOf<String?>(null) }
  Staggered(3 + i, stag) {
                 DoseCard(
                     index = i,
                     slot = state.slots[i],
                     pending = state.pending[i],
-                    onConfirm = { vm.confirm(i); Haptics.tick(hapticCtx); Sfx.confirm(hapticCtx) }
+                    onConfirm = {
+                        val times = state.slots.take(4).map { it.hour to it.minute }
+                        val conflict = DoseGuard.check(hapticCtx, i, times)
+                        if (conflict != null) {
+                            dgText = DoseGuard.describe(hapticCtx, conflict)
+                        } else {
+                            vm.confirm(i); Haptics.tick(hapticCtx); Sfx.confirm(hapticCtx)
+                        }
+                    }
                 )
             }
+ dgText?.let { txt ->
+     androidx.compose.material3.AlertDialog(
+         onDismissRequest = { dgText = null },
+         title = { Text(stringResource(R.string.dg_title), color = k.text, fontWeight = FontWeight.Bold) },
+         text = { Text(txt, color = k.ink2) },
+         confirmButton = {
+             TextButton(onClick = { dgText = null; vm.confirm(i); Haptics.tick(hapticCtx) }) {
+                 Text(stringResource(R.string.dg_take_anyway), color = k.gold)
+             }
+         },
+         dismissButton = {
+             TextButton(onClick = { dgText = null }) { Text(stringResource(R.string.dg_cancel), color = k.accent) }
+         },
+         containerColor = k.surface
+     )
+ }
 }
         }
     }
@@ -1548,6 +1574,41 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                     selected = altMin,
                                     label = { stringResource(R.string.unit_min, it.toString()) }
                                 ) { altMin = it; BoxRepository.setAlertAfterMinutes(context, it) }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Staggered(2, stag) {
+                        var keep by remember { mutableStateOf(TravelMode.keepHome(context)) }
+                        var ask by remember { mutableStateOf(TravelMode.askOnChange(context)) }
+                        KCard {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(stringResource(R.string.tv_title), color = k.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        Text(stringResource(R.string.tv_hint), color = k.muted, fontSize = 12.sp)
+                                    }
+                                    androidx.compose.material3.Switch(
+                                        checked = keep,
+                                        onCheckedChange = { keep = it; TravelMode.setKeepHome(context, it) },
+                                        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
+                                    )
+                                }
+                                if (keep) {
+                                    Text(
+                                        stringResource(R.string.tv_home, TravelMode.homeZoneId(context) ?: java.util.TimeZone.getDefault().id),
+                                        color = k.muted, fontSize = 12.sp
+                                    )
+                                }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(stringResource(R.string.tv_ask), color = k.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                    androidx.compose.material3.Switch(
+                                        checked = ask,
+                                        onCheckedChange = { ask = it; TravelMode.setAskOnChange(context, it) },
+                                        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
+                                    )
+                                }
                             }
                         }
                     }

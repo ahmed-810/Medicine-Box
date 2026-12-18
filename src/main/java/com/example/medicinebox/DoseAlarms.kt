@@ -100,7 +100,7 @@ object DoseAlarms {
     }
 
     fun scheduleDaily(ctx: Context, index: Int, hour: Int, minute: Int) {
-        val c = Calendar.getInstance().apply {
+        val c = TravelMode.calendar(ctx).apply {
             set(Calendar.HOUR_OF_DAY, hour)
             set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
@@ -231,6 +231,12 @@ class DoseActionReceiver : BroadcastReceiver() {
 
         when (intent.action) {
             DoseAlarms.ACTION_TAKEN -> {
+                // تحذير الجرعة المزدوجة: من الإشعار منأكدش لوحدنا، بنفتح التطبيق للتأكيد
+                val slotTimes = (0 until 4).map { DoseAlarms.slotTime(context, it) ?: (0 to 0) }
+                DoseGuard.check(context, index, slotTimes)?.let { c ->
+                    Notifier.notifyInfo(context, 3200 + index, context.tr(R.string.dg_title), DoseGuard.describe(context, c))
+                    return
+                }
                 // لو الصندوق متصل نأكّد له الجرعة، وفي كل الأحوال نوقف الإشعار والتكرار
                 if (BoxRepository.isConnectedNow()) BoxRepository.confirm(index)
                 else IntervalDoses.onTaken(context, index)
@@ -249,6 +255,7 @@ class DoseActionReceiver : BroadcastReceiver() {
 /** بعد إعادة تشغيل الموبايل أو تحديث التطبيق أو تغيير الوقت: نرجّع المنبّهات. */
 class DoseBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) TravelMode.onZoneChanged(context) else TravelMode.init(context)
         DoseAlarms.scheduleAll(context)
         MedStore.checkDaily(context)
         KhafagyWidgets.updateAll(context)

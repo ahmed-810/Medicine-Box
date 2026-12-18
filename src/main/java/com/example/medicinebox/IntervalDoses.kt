@@ -37,6 +37,7 @@ object IntervalDoses {
     /** بيتنادى لما جرعة خانة (0..3) تتاخد */
     fun onTaken(ctx: Context, slot: Int) {
         if (slot !in 0..3) return
+        DoseGuard.record(ctx, slot)
         MedStore.init(ctx)
 
         val h = hoursFor(slot)
