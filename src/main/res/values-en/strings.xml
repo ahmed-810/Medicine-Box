@@ -454,4 +454,20 @@
     <string name="tv_ask">Ask me when the time zone changes</string>
     <string name="tv_notif_title">Time zone changed</string>
     <string name="tv_notif_text">If you are travelling: go to Settings > Alerts and choose whether dose times stay on your home time zone or follow the current place.</string>
+    <string name="reorder_btn">Reorder this medicine (WhatsApp or any app)</string>
+    <string name="reorder_text">Hello, I need to reorder: %1$s (I have %2$s pills left). Could you prepare it for me?</string>
+    <string name="meal_title">Doses linked to meals</string>
+    <string name="meal_hint">Set your meal times and link each dose to a meal (before or after). When you change a meal time, the dose time on the box updates automatically.</string>
+    <string name="meal_breakfast">Breakfast</string>
+    <string name="meal_lunch">Lunch</string>
+    <string name="meal_dinner">Dinner</string>
+    <string name="meal_dose_link">Dose %1$s</string>
+    <string name="meal_fixed">Fixed</string>
+    <string name="meal_offset">Time relative to the meal</string>
+    <string name="meal_before">%1$s min before</string>
+    <string name="meal_with">With it</string>
+    <string name="meal_after">%1$s min after</string>
+    <string name="meal_result">Dose %1$s will be set to %2$s</string>
+    <string name="cg_esc_title">Second alert: dose still missed</string>
+    <string name="cg_esc_text">%1$s: dose %2$s at %3$s was missed over an hour ago. Please call and make sure they are okay.</string>
 </resources>
