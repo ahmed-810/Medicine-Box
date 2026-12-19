@@ -345,7 +345,7 @@ object EmergencyStore {
 // ======================= نسخ احتياطي واستعادة (6.8) =======================
 
 object Backup {
-    fun export(ctx: Context, uri: Uri): Boolean = runCatching {
+    fun buildJson(ctx: Context): String {
         val photos = JSONObject()
         MedStore.items.forEach { m ->
             MedImages.bytes(ctx, m.id)?.let { photos.put(m.id.toString(), Base64.encodeToString(it, Base64.NO_WRAP)) }
@@ -355,7 +355,12 @@ object Backup {
         val root = JSONObject()
             .put("app", "khafagy").put("version", 1).put("createdAt", System.currentTimeMillis())
             .put("meds", JSONArray(MedStore.toJson())).put("photos", photos).put("emergency", em)
-        ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
+        return root.toString()
+    }
+
+    fun export(ctx: Context, uri: Uri): Boolean = runCatching {
+        val json = buildJson(ctx)
+        ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toByteArray(Charsets.UTF_8)) }
         true
     }.getOrDefault(false)
 
@@ -381,6 +386,84 @@ object Backup {
         CloudSync.markDirty(ctx)
         meds.size
     }.getOrDefault(-1)
+}
+
+// ======================= نسخ احتياطي أسبوعي تلقائي (7.11) =======================
+
+class AutoBackupWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): androidx.work.ListenableWorker.Result {
+        val c = applicationContext
+        if (!AutoBackup.enabled(c)) return androidx.work.ListenableWorker.Result.success()
+        MedStore.init(c)
+        return if (AutoBackup.runNow(c)) androidx.work.ListenableWorker.Result.success() else androidx.work.ListenableWorker.Result.retry()
+    }
+}
+
+object AutoBackup {
+    private const val NAME = "auto_backup"
+    private const val FILE = "Khafagy-auto-backup.json"
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("khafagy_autobackup", Context.MODE_PRIVATE)
+
+    fun enabled(ctx: Context) = prefs(ctx).getBoolean("on", false)
+    fun lastTime(ctx: Context) = prefs(ctx).getLong("last", 0L)
+
+    fun setEnabled(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("on", on).apply()
+        val wm = androidx.work.WorkManager.getInstance(ctx.applicationContext)
+        if (on) {
+            val req = androidx.work.PeriodicWorkRequestBuilder<AutoBackupWorker>(7, java.util.concurrent.TimeUnit.DAYS).build()
+            wm.enqueueUniquePeriodicWork(NAME, androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
+            // أول نسخة فورًا
+            wm.enqueue(androidx.work.OneTimeWorkRequestBuilder<AutoBackupWorker>().build())
+        } else wm.cancelUniqueWork(NAME)
+    }
+
+    /** عند فتح التطبيق: نتأكد إن الجدولة شغالة لو مفعّلة */
+    fun ensure(ctx: Context) { if (enabled(ctx)) setEnabledSchedule(ctx) }
+    private fun setEnabledSchedule(ctx: Context) {
+        val req = androidx.work.PeriodicWorkRequestBuilder<AutoBackupWorker>(7, java.util.concurrent.TimeUnit.DAYS).build()
+        androidx.work.WorkManager.getInstance(ctx.applicationContext)
+            .enqueueUniquePeriodicWork(NAME, androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+
+    /** بيكتب النسخة في مجلد التنزيلات/Khafagy (أندرويد 10+) أو في تخزين التطبيق الخاص قبل كده. */
+    fun runNow(ctx: Context): Boolean = runCatching {
+        val bytes = Backup.buildJson(ctx).toByteArray(Charsets.UTF_8)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val r = ctx.contentResolver
+            val coll = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            runCatching {
+                r.delete(coll, "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME}=?", arrayOf(FILE))
+            }
+            val v = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, FILE)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Khafagy")
+            }
+            val uri = r.insert(coll, v) ?: return@runCatching false
+            r.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
+        } else {
+            val dir = java.io.File(ctx.filesDir, "auto_backup").apply { mkdirs() }
+            java.io.File(dir, FILE).writeBytes(bytes)
+        }
+        prefs(ctx).edit().putLong("last", System.currentTimeMillis()).apply()
+        true
+    }.getOrDefault(false)
+}
+
+// ======================= تقارير الأعطال (7.9) =======================
+
+object CrashReports {
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("khafagy_crash", Context.MODE_PRIVATE)
+    fun enabled(ctx: Context) = prefs(ctx).getBoolean("on", false)
+    fun setEnabled(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("on", on).apply()
+        apply(ctx)
+    }
+    /** التجميع متوقف افتراضيًا، وبيشتغل بس لو المستخدم وافق */
+    fun apply(ctx: Context) {
+        runCatching { com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled(ctx)) }
+    }
 }
 
 // ======================= واجهة الإعدادات =======================
@@ -497,12 +580,23 @@ fun ExtrasSettings(section: String) {
                     TextLink(stringResource(R.string.x_bk_import)) { importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }
                 }
                 msg?.let { Text(stringResource(it, restoredCount), color = k.gold, fontSize = 13.sp) }
+
+                var auto by remember { mutableStateOf(AutoBackup.enabled(ctx)) }
+                SwitchRow(stringResource(R.string.ab_title), stringResource(R.string.ab_hint), auto) { auto = it; AutoBackup.setEnabled(ctx, it) }
+                if (auto && AutoBackup.lastTime(ctx) > 0L) {
+                    Text(
+                        stringResource(R.string.ab_last, java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(AutoBackup.lastTime(ctx))),
+                        color = k.muted, fontSize = 12.sp
+                    )
+                }
             }
         }
 
         // ---- الخصوصية ----
         if (section == "security") KCard {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                var crash by remember { mutableStateOf(CrashReports.enabled(ctx)) }
+                SwitchRow(stringResource(R.string.cr_title), stringResource(R.string.cr_hint), crash) { crash = it; CrashReports.setEnabled(ctx, it) }
                 TextLink(stringResource(R.string.x_privacy)) { showPrivacy = true }
             }
         }

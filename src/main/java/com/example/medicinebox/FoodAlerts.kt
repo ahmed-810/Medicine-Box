@@ -59,8 +59,8 @@ object FoodAlerts {
     }
 
     /** أقرب ميعاد تنبيه في يوم الدواء فيه مطلوب (حسب الجدول والكورس)، أو null لو مفيش خلال شهرين. */
-    private fun nextAt(hour: Int, minute: Int, offsetMin: Int, m: Medicine): Long? {
-        val c = Calendar.getInstance().apply {
+    private fun nextAt(ctx: Context, hour: Int, minute: Int, offsetMin: Int, m: Medicine): Long? {
+        val c = TravelMode.calendar(ctx).apply {
             set(Calendar.HOUR_OF_DAY, hour)
             set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
@@ -108,13 +108,13 @@ object FoodAlerts {
 
             if (m.instruction == 1) {
                 val rc = code(m, KIND_DONT_EAT)
-                nextAt(h, mi, WARN_LEAD_MIN, m)?.let { at ->
+                nextAt(ctx, h, mi, WARN_LEAD_MIN, m)?.let { at ->
                     setAlarm(ctx, at, pending(ctx, rc, KIND_DONT_EAT, m.name, time, m.foodMin))
                     used.add(rc.toString())
                 }
             } else {
                 val rc = code(m, KIND_EAT_NOW)
-                nextAt(h, mi, m.foodMin, m)?.let { at ->
+                nextAt(ctx, h, mi, m.foodMin, m)?.let { at ->
                     setAlarm(ctx, at, pending(ctx, rc, KIND_EAT_NOW, m.name, time, m.foodMin))
                     used.add(rc.toString())
                 }

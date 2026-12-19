@@ -304,6 +304,99 @@ object PdfExport {
         return FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
     }
 
+    /** تقرير للدكتور: صفحة واحدة فيها بيانات الطوارئ والأدوية والالتزام آخر 30 يوم. */
+    fun createDoctorReport(context: Context, all: List<HistoryItem>): Uri {
+        val rtl = LangStore.current(context) == AppLang.AR
+        MedStore.init(context)
+        val navy = Color.parseColor("#0D2A5E")
+        val gold = Color.parseColor("#B88F3A")
+        val grey = Color.parseColor("#5C6784")
+        val red = Color.parseColor("#E5383B")
+
+        fun paint(size: Float, color: Int, bold: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size
+            this.color = color
+            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
+        }
+        fun fit(s: String, p: Paint, maxW: Float): String {
+            if (p.measureText(s) <= maxW) return s
+            var t = s
+            while (t.length > 1 && p.measureText("$t…") > maxW) t = t.dropLast(1)
+            return "$t…"
+        }
+
+        val doc = PdfDocument()
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, 1).create())
+        val c = page.canvas
+        val x0 = if (rtl) W - M else M
+        val maxW = W - 2 * M
+
+        c.drawRect(0f, 0f, W.toFloat(), 90f, Paint().apply { this.color = navy })
+        c.drawRect(0f, 90f, W.toFloat(), 94f, Paint().apply { this.color = gold })
+        c.drawText("Khafagy", x0, 44f, paint(26f, Color.WHITE, true))
+        c.drawText(context.tr(R.string.dr_title), x0, 68f, paint(14f, Color.parseColor("#E8D5A1")))
+        var y = 122f
+
+        fun line(label: String, value: String) {
+            val v = value.ifBlank { context.tr(R.string.dr_none) }
+            c.drawText(fit("$label: $v", paint(13f, navy), maxW), x0, y, paint(13f, navy))
+            y += 22f
+        }
+        c.drawText(context.tr(R.string.dr_patient), x0, y, paint(15f, gold, true)); y += 24f
+        line(context.tr(R.string.dr_name), EmergencyStore.get(context, "name"))
+        line(context.tr(R.string.dr_blood), EmergencyStore.get(context, "blood"))
+        line(context.tr(R.string.dr_allergies), EmergencyStore.get(context, "allergies"))
+        line(context.tr(R.string.dr_conditions), EmergencyStore.get(context, "conditions"))
+        y += 10f
+
+        // الالتزام آخر 30 يوم
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val cal = java.util.Calendar.getInstance()
+        val to = fmt.format(cal.time)
+        cal.add(java.util.Calendar.DAY_OF_YEAR, -29)
+        val from = fmt.format(cal.time)
+        val items = all.filter { it.date in from..to }
+        val taken = items.count { it.taken }
+        val pct = if (items.isEmpty()) 0 else taken * 100 / items.size
+        c.drawText(context.tr(R.string.dr_adherence_h), x0, y, paint(15f, gold, true)); y += 24f
+        c.drawText(
+            if (items.isEmpty()) context.tr(R.string.dr_none)
+            else context.tr(R.string.dr_adherence, pct.toString(), taken.toString(), items.size.toString()),
+            x0, y, paint(14f, if (pct >= 80 || items.isEmpty()) navy else red, true)
+        )
+        y += 32f
+
+        // الأدوية
+        c.drawText(context.tr(R.string.dr_meds), x0, y, paint(15f, gold, true)); y += 22f
+        val meds = MedStore.items.sortedWith(compareBy({ it.slot < 0 }, { it.slot }, { it.name }))
+        val maxRows = 20
+        meds.take(maxRows).forEachIndexed { i, m ->
+            if (i % 2 == 0) c.drawRect(M, y - 15f, W - M, y + 7f, Paint().apply { color = Color.parseColor("#F7F9FC") })
+            val time = if (m.slot >= 0) DoseAlarms.slotTime(context, m.slot)?.let { "%02d:%02d".format(it.first, it.second) } ?: "" else ""
+            val food = when (m.instruction) { 1 -> context.tr(R.string.dr_before_food); 2 -> context.tr(R.string.dr_after_food); else -> "" }
+            val head = (m.name + if (m.dose.isNotBlank()) " " + m.dose else "") +
+                (if (m.ingredient.isNotBlank()) " (${m.ingredient})" else "")
+            val tail = listOf(time, food).filter { it.isNotBlank() }.joinToString(" • ")
+            c.drawText(fit(head, paint(12f, navy), maxW * 0.62f), x0, y, paint(12f, navy))
+            val tx = if (rtl) M + maxW * 0.36f else M + maxW * 0.64f
+            c.drawText(tail, tx, y, paint(11f, grey).apply { textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT })
+            y += 22f
+        }
+        if (meds.isEmpty()) { c.drawText(context.tr(R.string.dr_none), x0, y, paint(12f, grey)); y += 22f }
+        if (meds.size > maxRows) c.drawText(context.tr(R.string.dr_more, (meds.size - maxRows).toString()), x0, y, paint(11f, grey))
+
+        c.drawText(context.tr(R.string.dr_note), x0, H - 24f, paint(9f, grey))
+        doc.finishPage(page)
+
+        val dir = File(context.cacheDir, "reports").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val file = File(dir, "Khafagy-doctor-report-$to.pdf")
+        file.outputStream().use { doc.writeTo(it) }
+        doc.close()
+        return FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+    }
+
     /** "yyyy-mm-dd" ← رقم اليوم من 1970، أو null لو التنسيق غريب. */
     private fun parseDay(date: String): Long? {
         val p = date.trim().split("-")

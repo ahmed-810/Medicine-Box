@@ -150,6 +150,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         TravelMode.init(this)
+        AutoBackup.ensure(this)
+        CrashReports.apply(this)
 
         enableEdgeToEdge()
         ThemeStore.load(this)
@@ -372,6 +374,7 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
 
     val titles = pageTitles()
     var showMeds by rememberSaveable { mutableStateOf(false) }
+    var showToday by rememberSaveable { mutableStateOf(false) }
     val navFade = remember { androidx.compose.animation.core.Animatable(1f) }
 
     val navItems = listOf(
@@ -405,7 +408,7 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
                         }
                 ) {
                     when (page) {
-                        0 -> HomeScreen(state, hasPermission, blocked, { requestPermission() }, vm, bottomPad, { showMeds = true })
+                        0 -> HomeScreen(state, hasPermission, blocked, { requestPermission() }, vm, bottomPad, { showMeds = true }, { showToday = true })
                         1 -> ScheduleScreen(state, vm, bottomPad)
                         2 -> HistoryScreen(state, vm, bottomPad)
                         else -> SettingsScreen(bottomPad, resumeTick)
@@ -458,6 +461,9 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
 
         if (showMeds) {
             MedsScreen(onClose = { showMeds = false })
+        }
+        if (showToday) {
+            TodayScreen(state, vm, onClose = { showToday = false })
         }
 
         // شاشة اللوجو: بتظهر وقت الاتصال وتحميل بيانات الصندوق
@@ -623,7 +629,8 @@ fun HomeScreen(
     onRequestPermission: () -> Unit,
     vm: MainViewModel,
     bottomPad: Dp,
-    onOpenMeds: () -> Unit = {}
+    onOpenMeds: () -> Unit = {},
+    onOpenToday: () -> Unit = {}
 ) {
     val k = LocalKhafagy.current
 
@@ -698,6 +705,24 @@ fun HomeScreen(
                                 fontSize = 13.sp,
                                 color = k.muted
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Staggered(2, stag) {
+                KCard(Modifier.clickable { onOpenToday() }) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconBadge(R.drawable.ic_clock, k.accentSoft, k.accent)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.today_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = k.text)
+                            Text(stringResource(R.string.today_card_hint), fontSize = 13.sp, color = k.muted)
                         }
                     }
                 }
@@ -1138,6 +1163,7 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                 val rctx = LocalContext.current
                 var rbusy by remember { mutableStateOf(false) }
                 val rfail = stringResource(R.string.pdf_failed)
+                Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(7 to R.string.x_report_week, 30 to R.string.x_report_month).forEach { (days, label) ->
                         SecondaryButton(
@@ -1158,6 +1184,24 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                             modifier = Modifier.weight(1f)
                         )
                     }
+                }
+                SecondaryButton(
+                    text = stringResource(R.string.dr_btn),
+                    onClick = {
+                        if (!rbusy) {
+                            rbusy = true
+                            scope.launch {
+                                val uri = runCatching {
+                                    withContext(Dispatchers.IO) { PdfExport.createDoctorReport(rctx, state.history) }
+                                }.getOrNull()
+                                if (uri == null) Toast.makeText(rctx, rfail, Toast.LENGTH_SHORT).show()
+                                else PdfExport.share(rctx, uri)
+                                rbusy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                )
                 }
             }
         }
