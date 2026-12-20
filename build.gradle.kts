@@ -9,6 +9,8 @@ plugins {
 
 android {
     namespace = "com.example.medicinebox"
+
+    testOptions { unitTests.isReturnDefaultValues = true }
     compileSdk = 35
 
     defaultConfig {
@@ -88,6 +90,8 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-crashlytics")
+
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
