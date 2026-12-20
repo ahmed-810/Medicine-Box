@@ -41,6 +41,10 @@ jobs:
             echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
           fi
 
+      - name: Unit tests (7.10) - مش بتوقّف البناء
+        continue-on-error: true
+        run: gradle testDebugUnitTest --no-daemon
+
       - name: Build release APK (مصغّر)
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
