@@ -339,7 +339,7 @@ object PdfExport {
         var y = 122f
 
         fun line(label: String, value: String) {
-            val v = value.ifBlank { context.tr(R.string.dr_none) }
+            val v = value.ifBlank { context.tr(R.string.dr_empty) }
             c.drawText(fit("$label: $v", paint(13f, navy), maxW), x0, y, paint(13f, navy))
             y += 22f
         }
@@ -370,7 +370,7 @@ object PdfExport {
         // الأدوية
         c.drawText(context.tr(R.string.dr_meds), x0, y, paint(15f, gold, true)); y += 22f
         val meds = MedStore.items.sortedWith(compareBy({ it.slot < 0 }, { it.slot }, { it.name }))
-        val maxRows = 20
+        val maxRows = 15
         meds.take(maxRows).forEachIndexed { i, m ->
             if (i % 2 == 0) c.drawRect(M, y - 15f, W - M, y + 7f, Paint().apply { color = Color.parseColor("#F7F9FC") })
             val time = if (m.slot >= 0) DoseAlarms.slotTime(context, m.slot)?.let { "%02d:%02d".format(it.first, it.second) } ?: "" else ""
@@ -385,6 +385,24 @@ object PdfExport {
         }
         if (meds.isEmpty()) { c.drawText(context.tr(R.string.dr_none), x0, y, paint(12f, grey)); y += 22f }
         if (meds.size > maxRows) c.drawText(context.tr(R.string.dr_more, (meds.size - maxRows).toString()), x0, y, paint(11f, grey))
+
+        // الأعراض الجانبية (7.2): اللي المستخدم سجّله بنفسه آخر 30 يوم
+        y = maxOf(y + 30f, 700f).coerceAtMost(H - 120f)
+        c.drawText(context.tr(R.string.dr_sym_h), x0, y, paint(15f, gold, true)); y += 22f
+        val sym = SymptomStore.summary(context, 30).take(4)
+        if (sym.isEmpty()) {
+            c.drawText(context.tr(R.string.dr_sym_none), x0, y, paint(12f, grey))
+        } else {
+            val df = java.text.SimpleDateFormat("MM-dd", java.util.Locale.US)
+            sym.forEach { (code, n, last) ->
+                val name = context.tr(SymptomStore.labels[code.coerceIn(0, SymptomStore.labels.size - 1)])
+                c.drawText(
+                    fit(context.tr(R.string.dr_sym_line, name, n.toString(), df.format(java.util.Date(last))), paint(12f, navy), maxW),
+                    x0, y, paint(12f, navy)
+                )
+                y += 20f
+            }
+        }
 
         c.drawText(context.tr(R.string.dr_note), x0, H - 24f, paint(9f, grey))
         doc.finishPage(page)

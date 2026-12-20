@@ -57,6 +57,7 @@ fun TodayScreen(state: UiState, vm: MainViewModel, onClose: () -> Unit) {
     val stag = remember { StaggerState() }
     var dgText by remember { mutableStateOf<String?>(null) }
     var dgIndex by remember { mutableStateOf(0) }
+    var sxFor by remember { mutableStateOf<Int?>(null) }
 
     BackHandler { onClose() }
     MedStore.init(ctx)
@@ -151,6 +152,11 @@ fun TodayScreen(state: UiState, vm: MainViewModel, onClose: () -> Unit) {
                                         if (names.isBlank()) stringResource(R.string.today_no_meds) else names,
                                         fontSize = 14.sp, color = k.ink2
                                     )
+                                    if (st == TStatus.TAKEN) {
+                                        TextButton(onClick = { sxFor = i }) {
+                                            Text(stringResource(R.string.sx_btn), color = k.accent, fontSize = 13.sp)
+                                        }
+                                    }
                                     if (st == TStatus.PENDING) {
                                         SwipeToConfirm(stringResource(R.string.today_swipe)) { tryConfirm(i) }
                                     }
@@ -161,6 +167,10 @@ fun TodayScreen(state: UiState, vm: MainViewModel, onClose: () -> Unit) {
                 }
             }
         }
+    }
+
+    sxFor?.let { i ->
+        SymptomDialog(MedStore.namesForSlot(i)) { sxFor = null }
     }
 
     dgText?.let { txt ->

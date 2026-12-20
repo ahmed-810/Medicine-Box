@@ -364,11 +364,17 @@ object Backup {
         true
     }.getOrDefault(false)
 
-    /** بيرجع عدد الأدوية المسترجعة، أو -1 لو الملف مش نسخة صالحة */
-    fun restore(ctx: Context, uri: Uri): Int = runCatching {
+    /** بيرجع عدد الأدوية المسترجعة، أو -1 لو الملف مش نسخة صالحة، -2 لو مشفّرة وعايزة كلمة سر، -3 لو كلمة السر غلط */
+    fun restore(ctx: Context, uri: Uri, password: String? = null): Int = runCatching {
         val text = ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes(), Charsets.UTF_8) }
-        val root = JSONObject(text)
+        var root = JSONObject(text)
         if (root.optString("app") != "khafagy") return@runCatching -1
+        if (root.optInt("enc", 0) == 1) {
+            if (password.isNullOrEmpty()) return@runCatching -2
+            val plain = BackupCrypto.decrypt(root, password) ?: return@runCatching -3
+            root = JSONObject(plain)
+            if (root.optString("app") != "khafagy") return@runCatching -1
+        }
         val arr = root.getJSONArray("meds")
         val meds = MedStore.parse(arr.toString())
         if (meds.size != arr.length()) return@runCatching -1
@@ -388,6 +394,53 @@ object Backup {
     }.getOrDefault(-1)
 }
 
+// ======================= تشفير النسخة التلقائية =======================
+
+/** AES-256-GCM بمفتاح مشتق من كلمة سر (PBKDF2). الملف بيحمل الـ salt والـ iv عشان الاستعادة على أي موبايل بكلمة السر. */
+object BackupCrypto {
+    private const val ITER = 120_000
+    private val rnd = java.security.SecureRandom()
+
+    private fun kdfName() =
+        if (Build.VERSION.SDK_INT >= 26) "PBKDF2WithHmacSHA256" else "PBKDF2WithHmacSHA1"
+
+    fun newSalt(): ByteArray = ByteArray(16).also { rnd.nextBytes(it) }
+
+    fun deriveKey(password: String, salt: ByteArray, kdf: String): ByteArray {
+        val spec = javax.crypto.spec.PBEKeySpec(password.toCharArray(), salt, ITER, 256)
+        return javax.crypto.SecretKeyFactory.getInstance(kdf).generateSecret(spec).encoded
+    }
+
+    fun currentKdf() = kdfName()
+
+    fun encrypt(plain: String, key: ByteArray, salt: ByteArray, kdf: String): String {
+        val iv = ByteArray(12).also { rnd.nextBytes(it) }
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.GCMParameterSpec(128, iv))
+        val data = c.doFinal(plain.toByteArray(Charsets.UTF_8))
+        return JSONObject()
+            .put("app", "khafagy").put("enc", 1).put("kdf", kdf).put("iter", ITER)
+            .put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            .put("iv", Base64.encodeToString(iv, Base64.NO_WRAP))
+            .put("data", Base64.encodeToString(data, Base64.NO_WRAP))
+            .toString()
+    }
+
+    /** null لو كلمة السر غلط أو الملف اتلعب فيه */
+    fun decrypt(root: JSONObject, password: String): String? = runCatching {
+        val salt = Base64.decode(root.getString("salt"), Base64.NO_WRAP)
+        val iv = Base64.decode(root.getString("iv"), Base64.NO_WRAP)
+        val data = Base64.decode(root.getString("data"), Base64.NO_WRAP)
+        val kdf = root.optString("kdf", "PBKDF2WithHmacSHA1")
+        val iter = root.optInt("iter", ITER)
+        val spec = javax.crypto.spec.PBEKeySpec(password.toCharArray(), salt, iter, 256)
+        val key = javax.crypto.SecretKeyFactory.getInstance(kdf).generateSecret(spec).encoded
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.GCMParameterSpec(128, iv))
+        String(c.doFinal(data), Charsets.UTF_8)
+    }.getOrNull()
+}
+
 // ======================= نسخ احتياطي أسبوعي تلقائي (7.11) =======================
 
 class AutoBackupWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
@@ -395,6 +448,7 @@ class AutoBackupWorker(ctx: Context, params: androidx.work.WorkerParameters) : a
         val c = applicationContext
         if (!AutoBackup.enabled(c)) return androidx.work.ListenableWorker.Result.success()
         MedStore.init(c)
+        if (!AutoBackup.hasKey(c)) return androidx.work.ListenableWorker.Result.success()
         return if (AutoBackup.runNow(c)) androidx.work.ListenableWorker.Result.success() else androidx.work.ListenableWorker.Result.retry()
     }
 }
@@ -407,7 +461,22 @@ object AutoBackup {
     fun enabled(ctx: Context) = prefs(ctx).getBoolean("on", false)
     fun lastTime(ctx: Context) = prefs(ctx).getLong("last", 0L)
 
+    fun hasKey(ctx: Context) = prefs(ctx).getString("key", null) != null
+
+    /** بنحتفظ بالمفتاح المشتق (مش كلمة السر نفسها) في تخزين التطبيق الخاص عشان النسخة الأسبوعية تتشفّر في الخلفية. */
+    fun setPassword(ctx: Context, password: String) {
+        val salt = BackupCrypto.newSalt()
+        val kdf = BackupCrypto.currentKdf()
+        val key = BackupCrypto.deriveKey(password, salt, kdf)
+        prefs(ctx).edit()
+            .putString("key", Base64.encodeToString(key, Base64.NO_WRAP))
+            .putString("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            .putString("kdf", kdf)
+            .apply()
+    }
+
     fun setEnabled(ctx: Context, on: Boolean) {
+        if (on && !hasKey(ctx)) return
         prefs(ctx).edit().putBoolean("on", on).apply()
         val wm = androidx.work.WorkManager.getInstance(ctx.applicationContext)
         if (on) {
@@ -428,7 +497,13 @@ object AutoBackup {
 
     /** بيكتب النسخة في مجلد التنزيلات/Khafagy (أندرويد 10+) أو في تخزين التطبيق الخاص قبل كده. */
     fun runNow(ctx: Context): Boolean = runCatching {
-        val bytes = Backup.buildJson(ctx).toByteArray(Charsets.UTF_8)
+        val p = prefs(ctx)
+        val keyB64 = p.getString("key", null) ?: return@runCatching false   // مفيش كلمة سر = مفيش نسخة (مش بنكتب ملف غير مشفّر)
+        val salt = Base64.decode(p.getString("salt", "")!!, Base64.NO_WRAP)
+        val bytes = BackupCrypto.encrypt(
+            Backup.buildJson(ctx),
+            Base64.decode(keyB64, Base64.NO_WRAP), salt, p.getString("kdf", BackupCrypto.currentKdf())!!
+        ).toByteArray(Charsets.UTF_8)
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             val r = ctx.contentResolver
             val coll = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -519,6 +594,8 @@ fun ExtrasSettings(section: String) {
     var showPrivacy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<Int?>(null) }
     var confirmRestore by remember { mutableStateOf<Uri?>(null) }
+    var showBkPw by remember { mutableStateOf(false) }
+    var pwFor by remember { mutableStateOf<Uri?>(null) }
     var restoredCount by remember { mutableStateOf(0) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -582,7 +659,17 @@ fun ExtrasSettings(section: String) {
                 msg?.let { Text(stringResource(it, restoredCount), color = k.gold, fontSize = 13.sp) }
 
                 var auto by remember { mutableStateOf(AutoBackup.enabled(ctx)) }
-                SwitchRow(stringResource(R.string.ab_title), stringResource(R.string.ab_hint), auto) { auto = it; AutoBackup.setEnabled(ctx, it) }
+                SwitchRow(stringResource(R.string.ab_title), stringResource(R.string.ab_hint), auto) {
+                    if (it) showBkPw = true else { auto = false; AutoBackup.setEnabled(ctx, false) }
+                }
+                if (showBkPw) {
+                    BackupPasswordDialog(confirmTwice = true, onCancel = { showBkPw = false }) { pw ->
+                        showBkPw = false
+                        AutoBackup.setPassword(ctx, pw)
+                        AutoBackup.setEnabled(ctx, true)
+                        auto = true
+                    }
+                }
                 if (auto && AutoBackup.lastTime(ctx) > 0L) {
                     Text(
                         stringResource(R.string.ab_last, java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(AutoBackup.lastTime(ctx))),
@@ -634,14 +721,28 @@ fun ExtrasSettings(section: String) {
             confirmButton = {
                 TextButton(onClick = {
                     val n = Backup.restore(ctx, uri)
-                    restoredCount = n
-                    if (n >= 0) Sfx.success(ctx) else Sfx.error(ctx)
-                    msg = if (n >= 0) R.string.x_bk_restored else R.string.x_bk_bad
                     confirmRestore = null
+                    if (n == -2) {
+                        pwFor = uri
+                    } else {
+                        restoredCount = n
+                        if (n >= 0) Sfx.success(ctx) else Sfx.error(ctx)
+                        msg = if (n >= 0) R.string.x_bk_restored else R.string.x_bk_bad
+                    }
                 }) { Text(stringResource(R.string.x_bk_import), color = danger, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text(stringResource(R.string.auth_cancel), color = k.text) } }
         )
+    }
+
+    pwFor?.let { uri ->
+        BackupPasswordDialog(confirmTwice = false, onCancel = { pwFor = null }) { pw ->
+            val n = Backup.restore(ctx, uri, pw)
+            restoredCount = n
+            if (n >= 0) { Sfx.success(ctx); pwFor = null } else Sfx.error(ctx)
+            msg = when { n >= 0 -> R.string.x_bk_restored; n == -3 -> R.string.x_bk_badpw; else -> R.string.x_bk_bad }
+            if (n != -3) pwFor = null
+        }
     }
 
     if (showPrivacy) {
@@ -657,6 +758,47 @@ fun ExtrasSettings(section: String) {
             confirmButton = { TextButton(onClick = { showPrivacy = false }) { Text(stringResource(R.string.x_close), color = k.gold, fontWeight = FontWeight.Bold) } }
         )
     }
+}
+
+@Composable
+private fun BackupPasswordDialog(confirmTwice: Boolean, onCancel: () -> Unit, onOk: (String) -> Unit) {
+    val k = LocalKhafagy.current
+    var pw by remember { mutableStateOf("") }
+    var pw2 by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf<Int?>(null) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = k.surface,
+        title = { Text(stringResource(R.string.bk_pw_title), color = k.text, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(if (confirmTwice) R.string.bk_pw_hint else R.string.x_bk_needpw), color = k.muted, fontSize = 13.sp)
+                OutlinedTextField(
+                    value = pw, onValueChange = { pw = it; err = null }, singleLine = true,
+                    label = { Text(stringResource(R.string.bk_pw_field)) },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (confirmTwice) OutlinedTextField(
+                    value = pw2, onValueChange = { pw2 = it; err = null }, singleLine = true,
+                    label = { Text(stringResource(R.string.bk_pw_again)) },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                err?.let { Text(stringResource(it), color = k.gold, fontSize = 12.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                when {
+                    pw.length < 6 -> err = R.string.bk_pw_short
+                    confirmTwice && pw != pw2 -> err = R.string.bk_pw_mismatch
+                    else -> onOk(pw)
+                }
+            }) { Text(stringResource(R.string.sx_save), color = k.gold, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.auth_cancel), color = k.text) } }
+    )
 }
 
 @Composable
