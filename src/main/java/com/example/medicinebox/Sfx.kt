@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.composed
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -96,7 +97,7 @@ fun androidx.compose.ui.Modifier.sfxClickable(
     enabled: Boolean = true,
     role: androidx.compose.ui.semantics.Role? = null,
     onClick: () -> Unit
-): androidx.compose.ui.Modifier = androidx.compose.ui.composed {
+): androidx.compose.ui.Modifier = this.composed {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     this.clickable(enabled = enabled, role = role) { Sfx.click(ctx); onClick() }
 }

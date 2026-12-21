@@ -310,7 +310,7 @@ fun CaregiverCard() {
                 stringResource(R.string.cg_create_invite),
                 color = k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                 modifier = Modifier.sfxClickable(enabled = !busy) {
-                    if (!CloudSync.enabled) { msg = R.string.cg_need_sync; return@clickable }
+                    if (!CloudSync.enabled) { msg = R.string.cg_need_sync; return@sfxClickable }
                     busy = true; msg = null
                     scope.launch {
                         try { invite = CaregiverRepo.createInvite(); reload() }

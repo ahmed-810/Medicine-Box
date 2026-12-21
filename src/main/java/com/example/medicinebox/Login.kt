@@ -182,7 +182,7 @@ fun LoginScreen(onDone: () -> Unit) {
                             stringResource(R.string.auth_forgot),
                             color = k.gold, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                             modifier = Modifier.sfxClickable(enabled = !busy) {
-                                if (email.isBlank()) { error = R.string.auth_err_email; return@clickable }
+                                if (email.isBlank()) { error = R.string.auth_err_email; return@sfxClickable }
                                 busy = true; error = null
                                 scope.launch {
                                     val r = AuthRepo.resetPassword(ctx, email)
@@ -372,7 +372,7 @@ fun AccountCard(onSignIn: () -> Unit) {
                 KTextButton(
                     enabled = !busy && (!needsPassword || pw.isNotBlank()),
                     onClick = {
-                        val act = ctx.unwrapActivity() ?: return@TextButton
+                        val act = ctx.unwrapActivity() ?: return@KTextButton
                         busy = true; err = null
                         scope.launch {
                             when (val r = AuthRepo.deleteAccount(act, pw)) {
