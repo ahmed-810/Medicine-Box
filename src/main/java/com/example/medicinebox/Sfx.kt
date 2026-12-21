@@ -99,7 +99,7 @@ fun androidx.compose.ui.Modifier.sfxClickable(
     onClick: () -> Unit
 ): androidx.compose.ui.Modifier = this.composed {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    this.clickable(enabled = enabled, role = role) { Sfx.click(ctx); onClick() }
+    this.clickable(enabled = enabled, role = role) { onClick() }
 }
 
 /** بديل لـ TextButton بصوت نقر */
@@ -112,7 +112,7 @@ fun KTextButton(
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.material3.TextButton(
-        onClick = { Sfx.click(ctx); onClick() },
+        onClick = { onClick() },
         modifier = modifier,
         enabled = enabled,
         content = content

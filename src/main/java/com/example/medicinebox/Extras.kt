@@ -621,7 +621,7 @@ fun ExtrasSettings(section: String) {
                 }
                 var celeb by remember { mutableStateOf(Celebrate.enabled(ctx)) }
                 SwitchRow(stringResource(R.string.celebrate_title), stringResource(R.string.celebrate_hint), celeb) {
-                    celeb = it; Celebrate.set(ctx, it); Sfx.toggle(ctx)
+                    celeb = it; Celebrate.set(ctx, it)
                 }
             }
         }

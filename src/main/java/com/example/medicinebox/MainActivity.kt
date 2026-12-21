@@ -503,7 +503,6 @@ fun AppHeader(page: Int, titles: List<String>) {
 
         IconButton(
             onClick = {
-                Sfx.toggle(context)
                 ThemeStore.set(context, if (k.isDark) ThemeMode.LIGHT else ThemeMode.DARK)
             }
         ) {
@@ -597,7 +596,7 @@ private fun SecondaryButton(
     val sfxCtx = LocalContext.current
 
     OutlinedButton(
-        onClick = { Sfx.click(sfxCtx); onClick() },
+        onClick = { onClick() },
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, k.accent),
@@ -1643,7 +1642,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                     }
                                     androidx.compose.material3.Switch(
                                         checked = qOn,
-                                        onCheckedChange = { Sfx.toggle(context); qOn = it; QuietHours.setOn(context, it) },
+                                        onCheckedChange = { qOn = it; QuietHours.setOn(context, it) },
                                         colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
                                     )
                                 }
@@ -1694,7 +1693,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                     }
                                     androidx.compose.material3.Switch(
                                         checked = on,
-                                        onCheckedChange = { Sfx.toggle(context); on = it; MealPlan.setEnabled(context, it) },
+                                        onCheckedChange = { on = it; MealPlan.setEnabled(context, it) },
                                         colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
                                     )
                                 }
@@ -1756,7 +1755,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                     }
                                     androidx.compose.material3.Switch(
                                         checked = keep,
-                                        onCheckedChange = { Sfx.toggle(context); keep = it; TravelMode.setKeepHome(context, it) },
+                                        onCheckedChange = { keep = it; TravelMode.setKeepHome(context, it) },
                                         colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
                                     )
                                 }
@@ -1770,7 +1769,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                     Text(stringResource(R.string.tv_ask), color = k.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                                     androidx.compose.material3.Switch(
                                         checked = ask,
-                                        onCheckedChange = { Sfx.toggle(context); ask = it; TravelMode.setAskOnChange(context, it) },
+                                        onCheckedChange = { ask = it; TravelMode.setAskOnChange(context, it) },
                                         colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
                                     )
                                 }

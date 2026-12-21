@@ -107,7 +107,7 @@ fun SymptomDialog(medNames: String, onDone: (saved: Boolean) -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = i in picked,
-                            onCheckedChange = { if (it) picked.add(i) else picked.remove(i); Sfx.toggle(ctx) },
+                            onCheckedChange = { if (it) picked.add(i) else picked.remove(i) },
                             colors = CheckboxDefaults.colors(checkedColor = k.accent)
                         )
                         Text(stringResource(res), color = k.text, fontSize = 15.sp)
