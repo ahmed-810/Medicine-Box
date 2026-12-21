@@ -81,7 +81,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (!last) Text(
                     stringResource(R.string.ob_skip), color = k.muted, fontSize = 14.sp,
-                    modifier = Modifier.clickable { onDone() }.padding(8.dp)
+                    modifier = Modifier.sfxClickable { onDone() }.padding(8.dp)
                 )
             }
             Column(

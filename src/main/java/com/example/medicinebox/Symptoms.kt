@@ -107,7 +107,7 @@ fun SymptomDialog(medNames: String, onDone: (saved: Boolean) -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = i in picked,
-                            onCheckedChange = { if (it) picked.add(i) else picked.remove(i) },
+                            onCheckedChange = { if (it) picked.add(i) else picked.remove(i); Sfx.toggle(ctx) },
                             colors = CheckboxDefaults.colors(checkedColor = k.accent)
                         )
                         Text(stringResource(res), color = k.text, fontSize = 15.sp)
@@ -123,13 +123,13 @@ fun SymptomDialog(medNames: String, onDone: (saved: Boolean) -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            KTextButton(onClick = {
                 SymptomStore.add(ctx, picked.toList(), medNames, note)
                 onDone(picked.isNotEmpty() || note.isNotBlank())
             }) { Text(stringResource(R.string.sx_save), color = k.gold) }
         },
         dismissButton = {
-            TextButton(onClick = { onDone(false) }) { Text(stringResource(R.string.dg_cancel), color = k.accent) }
+            KTextButton(onClick = { onDone(false) }) { Text(stringResource(R.string.dg_cancel), color = k.accent) }
         },
         containerColor = k.surface
     )

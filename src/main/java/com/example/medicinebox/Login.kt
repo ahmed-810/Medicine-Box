@@ -172,7 +172,7 @@ fun LoginScreen(onDone: () -> Unit) {
                         Text(
                             stringResource(R.string.auth_create_now),
                             color = k.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clickable { creating = true; error = null; info = null }
+                            modifier = Modifier.sfxClickable { creating = true; error = null; info = null }
                         )
                     }
                     info?.let { Text(stringResource(it), color = k.muted, fontSize = 13.sp) }
@@ -181,7 +181,7 @@ fun LoginScreen(onDone: () -> Unit) {
                         Text(
                             stringResource(R.string.auth_forgot),
                             color = k.gold, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clickable(enabled = !busy) {
+                            modifier = Modifier.sfxClickable(enabled = !busy) {
                                 if (email.isBlank()) { error = R.string.auth_err_email; return@clickable }
                                 busy = true; error = null
                                 scope.launch {
@@ -201,7 +201,7 @@ fun LoginScreen(onDone: () -> Unit) {
                         .fillMaxWidth()
                         .height(52.dp)
                         .background(k.accent, RoundedCornerShape(26.dp))
-                        .clickable(enabled = !busy) { submit() },
+                        .sfxClickable(enabled = !busy) { submit() },
                     contentAlignment = Alignment.Center
                 ) {
                     if (busy) CircularProgressIndicator(color = k.onAccent, strokeWidth = 2.dp, modifier = Modifier.height(22.dp))
@@ -234,14 +234,14 @@ fun LoginScreen(onDone: () -> Unit) {
                         Text(
                             stringResource(if (creating) R.string.auth_login else R.string.auth_create),
                             color = k.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clickable { creating = !creating; error = null; info = null }
+                            modifier = Modifier.sfxClickable { creating = !creating; error = null; info = null }
                         )
                     }
                     Text(
                         stringResource(R.string.auth_skip),
                         color = k.text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                         modifier = Modifier
-                            .clickable(enabled = !busy) { AuthStore.setSkipped(ctx, true); onDone() }
+                            .sfxClickable(enabled = !busy) { AuthStore.setSkipped(ctx, true); onDone() }
                             .padding(8.dp)
                     )
                     Text(
@@ -261,7 +261,7 @@ private fun SocialButton(label: String, modifier: Modifier, icon: Int? = null, o
         modifier
             .height(48.dp)
             .background(k.surface, RoundedCornerShape(24.dp))
-            .then(Modifier.clickable { onClick() }),
+            .then(Modifier.sfxClickable { onClick() }),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -323,25 +323,25 @@ fun AccountCard(onSignIn: () -> Unit) {
                     Text(
                         stringResource(R.string.sync_now),
                         color = k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                        modifier = Modifier.clickable { CloudSync.syncNow(ctx) }
+                        modifier = Modifier.sfxClickable { CloudSync.syncNow(ctx) }
                     )
                 }
                 Text(
                     stringResource(R.string.auth_signout),
                     color = k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                    modifier = Modifier.clickable { AuthRepo.signOut(ctx); AuthStore.setSkipped(ctx, true) }
+                    modifier = Modifier.sfxClickable { AuthRepo.signOut(ctx); AuthStore.setSkipped(ctx, true) }
                 )
                 Text(
                     stringResource(R.string.auth_delete),
                     color = danger, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                    modifier = Modifier.clickable { pw = ""; err = null; confirming = true }
+                    modifier = Modifier.sfxClickable { pw = ""; err = null; confirming = true }
                 )
             } else {
                 Text(stringResource(R.string.auth_not_signed), color = k.muted, fontSize = 13.sp)
                 Text(
                     stringResource(R.string.auth_login),
                     color = k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                    modifier = Modifier.clickable { AuthStore.setSkipped(ctx, false); onSignIn() }
+                    modifier = Modifier.sfxClickable { AuthStore.setSkipped(ctx, false); onSignIn() }
                 )
             }
         }
@@ -369,7 +369,7 @@ fun AccountCard(onSignIn: () -> Unit) {
                 }
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(
+                KTextButton(
                     enabled = !busy && (!needsPassword || pw.isNotBlank()),
                     onClick = {
                         val act = ctx.unwrapActivity() ?: return@TextButton
@@ -388,7 +388,7 @@ fun AccountCard(onSignIn: () -> Unit) {
                 ) { Text(stringResource(R.string.auth_delete_confirm), color = danger, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(enabled = !busy, onClick = { confirming = false }) {
+                KTextButton(enabled = !busy, onClick = { confirming = false }) {
                     Text(stringResource(R.string.auth_cancel), color = k.text)
                 }
             }

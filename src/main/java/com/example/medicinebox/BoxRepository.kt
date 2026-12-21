@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 
 object Notifier {
     const val CHANNEL_DOSE = "dose_alerts_v4"
+    const val CHANNEL_DOSE_QUIET = "dose_quiet_v1"
     private const val CHANNEL_DOSE_V2 = "dose_alerts_v2"
     private const val CHANNEL_DOSE_V3 = "dose_alerts_v3"
     const val CHANNEL_CAREGIVER = "cg_alerts_v2"
@@ -74,6 +75,18 @@ object Notifier {
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 600, 300, 600, 300, 900)
             setSound(alarmUri, alarmAttrs)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
+        // ساعات الهدوء (8.8): نفس التنبيه من غير صوت ولا اهتزاز ولا ملء شاشة، إلا للدواء الحرج
+        val doseQuiet = NotificationChannel(
+            CHANNEL_DOSE_QUIET,
+            ctx.tr(R.string.ch_dose_quiet_name),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = ctx.tr(R.string.ch_dose_quiet_desc)
+            setSound(null, null)
+            enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
@@ -119,6 +132,7 @@ object Notifier {
         nm.createNotificationChannel(caregiver)
 
         nm.createNotificationChannel(dose)
+        nm.createNotificationChannel(doseQuiet)
         nm.createNotificationChannel(alert)
         nm.createNotificationChannel(connection)
     }
@@ -165,8 +179,12 @@ object Notifier {
         // كل جرعة لها صندوقها: الجرعة n تفتح الصندوق n
         val text = ctx.tr(R.string.notif_dose_text, doseNumber.toString(), time)
         val index = doseNumber - 1
-        runCatching {
+        // ساعات الهدوء: تنبيه صامت لو مفيش دواء حرج في الخانة دي
+        val quiet = runCatching {
             MedStore.init(ctx)
+            QuietHours.active(ctx) && !MedStore.hasCriticalForSlot(index)
+        }.getOrDefault(false)
+        if (!quiet) runCatching {
             Voice.say(ctx, ctx.tr(R.string.x_voice_text, doseNumber.toString(), MedStore.namesForSlot(index)))
         }
 
@@ -190,25 +208,33 @@ object Notifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(ctx, CHANNEL_DOSE)
+        val builder = NotificationCompat.Builder(ctx, if (quiet) CHANNEL_DOSE_QUIET else CHANNEL_DOSE)
             .setSmallIcon(R.drawable.ic_stat_khafagy)
             .setContentTitle(ctx.tr(R.string.notif_dose_title))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(if (quiet) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_MAX)
+            .setCategory(if (quiet) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOnlyAlertOnce(false)
+            .setOnlyAlertOnce(quiet)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent(ctx))
-            .setFullScreenIntent(fullScreen, true)
             .addAction(0, ctx.tr(R.string.notif_action_taken), action(DoseAlarms.ACTION_TAKEN, 400))
-            .addAction(
+        if (!quiet) builder.setFullScreenIntent(fullScreen, true)
+        // التأجيل (8.7): 10 دقايق (من الإعدادات) و30 دقيقة، بحد أقصى 3 مرات للجرعة في اليوم
+        if (DoseAlarms.canSnooze(ctx, index)) {
+            builder.addAction(
                 0,
                 ctx.tr(R.string.notif_action_snooze, DoseAlarms.snoozeMinutes(ctx).toString()),
                 action(DoseAlarms.ACTION_SNOOZE, 500)
             )
-            .build()
+            builder.addAction(
+                0,
+                ctx.tr(R.string.notif_action_snooze, "30"),
+                action(DoseAlarms.ACTION_SNOOZE_LONG, 600)
+            )
+        }
+        val notification = builder.build()
 
         NotificationManagerCompat.from(ctx)
             .notify(DOSE_NOTIFICATION_BASE + doseNumber, notification)
@@ -603,6 +629,11 @@ object BoxRepository {
         // مش بنفترضها هنا عشان ما نعرضش جرعة اتاخدت وهي لسه ما اتأكدتش
         _state.update { it.copy(message = app.tr(R.string.ev_confirming, (index + 1).toString())) }
         client?.send("CONFIRM,${index + 1}")
+        // 8.14: التأكيد من التطبيق يقفل إشعار الجرعة ويوقف التكرار والتأجيل
+        runCatching {
+            DoseAlarms.resetSnooze(app, index)
+            Notifier.cancelDose(app, index + 1)
+        }
     }
 
     fun setCount(count: Int) = client?.send("SETCOUNT,$count")

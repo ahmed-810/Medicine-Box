@@ -31,12 +31,12 @@ fun SyncDialogs() {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { CloudSync.setConsent(ctx, true) }) {
+                KTextButton(onClick = { CloudSync.setConsent(ctx, true) }) {
                     Text(stringResource(R.string.sync_consent_yes), color = k.gold, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { CloudSync.setConsent(ctx, false) }) {
+                KTextButton(onClick = { CloudSync.setConsent(ctx, false) }) {
                     Text(stringResource(R.string.sync_consent_no), color = k.text)
                 }
             }
@@ -50,12 +50,12 @@ fun SyncDialogs() {
             title = { Text(stringResource(R.string.sync_conflict_title), color = k.text, fontWeight = FontWeight.Bold) },
             text = { Text(stringResource(R.string.sync_conflict_body), color = k.text, fontSize = 14.sp) },
             confirmButton = {
-                TextButton(onClick = { CloudSync.resolveConflict(ctx, useCloud = true) }) {
+                KTextButton(onClick = { CloudSync.resolveConflict(ctx, useCloud = true) }) {
                     Text(stringResource(R.string.sync_conflict_cloud), color = k.gold, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { CloudSync.resolveConflict(ctx, useCloud = false) }) {
+                KTextButton(onClick = { CloudSync.resolveConflict(ctx, useCloud = false) }) {
                     Text(stringResource(R.string.sync_conflict_phone), color = k.text)
                 }
             }

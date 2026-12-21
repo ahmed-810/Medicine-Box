@@ -87,7 +87,7 @@ fun TodayScreen(state: UiState, vm: MainViewModel, onClose: () -> Unit) {
             dgIndex = i
             dgText = DoseGuard.describe(ctx, conflict)
         } else {
-            vm.confirm(i); Haptics.tick(ctx); Sfx.confirm(ctx)
+            vm.confirm(i); Celebrate.onConfirmed(ctx)
         }
     }
 
@@ -101,7 +101,7 @@ fun TodayScreen(state: UiState, vm: MainViewModel, onClose: () -> Unit) {
                     Text(stringResource(R.string.today_title), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = k.text)
                     Text(stringResource(R.string.today_hint), fontSize = 13.sp, color = k.muted)
                 }
-                TextButton(onClick = onClose) { Text(stringResource(R.string.action_close), color = k.accent) }
+                KTextButton(onClick = onClose) { Text(stringResource(R.string.action_close), color = k.accent) }
             }
 
             LazyColumn(
@@ -153,7 +153,7 @@ fun TodayScreen(state: UiState, vm: MainViewModel, onClose: () -> Unit) {
                                         fontSize = 14.sp, color = k.ink2
                                     )
                                     if (st == TStatus.TAKEN) {
-                                        TextButton(onClick = { sxFor = i }) {
+                                        KTextButton(onClick = { sxFor = i }) {
                                             Text(stringResource(R.string.sx_btn), color = k.accent, fontSize = 13.sp)
                                         }
                                     }
@@ -179,12 +179,12 @@ fun TodayScreen(state: UiState, vm: MainViewModel, onClose: () -> Unit) {
             title = { Text(stringResource(R.string.dg_title), color = k.text, fontWeight = FontWeight.Bold) },
             text = { Text(txt, color = k.ink2) },
             confirmButton = {
-                TextButton(onClick = { dgText = null; vm.confirm(dgIndex); Haptics.tick(ctx) }) {
+                KTextButton(onClick = { dgText = null; vm.confirm(dgIndex); Celebrate.onConfirmed(ctx) }) {
                     Text(stringResource(R.string.dg_take_anyway), color = k.gold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { dgText = null }) { Text(stringResource(R.string.dg_cancel), color = k.accent) }
+                KTextButton(onClick = { dgText = null }) { Text(stringResource(R.string.dg_cancel), color = k.accent) }
             },
             containerColor = k.surface
         )

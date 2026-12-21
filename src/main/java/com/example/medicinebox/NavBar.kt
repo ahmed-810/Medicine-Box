@@ -106,7 +106,7 @@ private fun NavTab(
         modifier = modifier
             .height(54.dp)
             .clip(RoundedCornerShape(22.dp))
-            .clickable(role = Role.Tab, onClick = onClick),
+            .sfxClickable(role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {

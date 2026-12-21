@@ -3,6 +3,7 @@ package com.example.medicinebox
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -86,4 +87,33 @@ object Sfx {
         if (connected && !wasConnected) play(ctx, R.raw.sfx_connected)
         wasConnected = connected
     }
+}
+
+// ===== تغطية الصوت على كل الشاشات (قاعدة: أي ميزة جديدة تتطبق على كل حاجة بتنفع) =====
+
+/** بديل لـ clickable: بيشغّل صوت النقر (بيحترم مفتاح الأصوات في الإعدادات) */
+fun androidx.compose.ui.Modifier.sfxClickable(
+    enabled: Boolean = true,
+    role: androidx.compose.ui.semantics.Role? = null,
+    onClick: () -> Unit
+): androidx.compose.ui.Modifier = androidx.compose.ui.composed {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    this.clickable(enabled = enabled, role = role) { Sfx.click(ctx); onClick() }
+}
+
+/** بديل لـ TextButton بصوت نقر */
+@androidx.compose.runtime.Composable
+fun KTextButton(
+    onClick: () -> Unit,
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+    enabled: Boolean = true,
+    content: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.RowScope.() -> Unit
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.material3.TextButton(
+        onClick = { Sfx.click(ctx); onClick() },
+        modifier = modifier,
+        enabled = enabled,
+        content = content
+    )
 }

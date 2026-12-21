@@ -312,7 +312,7 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
                                 Modifier
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(if (i == picked) k.gold else k.surface2)
-                                    .clickable { picked = i }
+                                    .sfxClickable { picked = i }
                                     .padding(horizontal = 12.dp, vertical = 9.dp)
                             ) {
                                 Text(
@@ -353,7 +353,7 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
                         Modifier
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (translateOn) k.accent else k.surface2)
-                            .clickable { translateOn = !translateOn }
+                            .sfxClickable { translateOn = !translateOn }
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -408,7 +408,7 @@ private fun NoteCard(text: Int, retry: (() -> Unit)? = null) {
                     Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(k.gold)
-                        .clickable(onClick = retry)
+                        .sfxClickable(onClick = retry)
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(stringResource(R.string.info_retry), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = k.onGold)
@@ -433,7 +433,7 @@ private fun LeafletSection(title: String, text: String, startOpen: Boolean, stat
     KCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                Modifier.fillMaxWidth().clickable { open = !open },
+                Modifier.fillMaxWidth().sfxClickable { open = !open },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(title, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.text)

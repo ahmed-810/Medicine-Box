@@ -220,6 +220,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             if (AuthRepo.signedIn) CloudSync.start(ctx)
                         }
                         if (introDone && booted) SyncDialogs()
+                        CelebrateOverlay()
                         // مقدّم الرعاية: الشغل الخلفي للتنبيهات + شاشة متابعة المريض
                         LaunchedEffect(AuthRepo.signedIn) {
                             if (AuthRepo.signedIn) CaregiverWatcher.ensure(ctx) else CaregiverWatcher.cancel(ctx)
@@ -502,6 +503,7 @@ fun AppHeader(page: Int, titles: List<String>) {
 
         IconButton(
             onClick = {
+                Sfx.toggle(context)
                 ThemeStore.set(context, if (k.isDark) ThemeMode.LIGHT else ThemeMode.DARK)
             }
         ) {
@@ -592,9 +594,10 @@ private fun SecondaryButton(
     modifier: Modifier = Modifier
 ) {
     val k = LocalKhafagy.current
+    val sfxCtx = LocalContext.current
 
     OutlinedButton(
-        onClick = onClick,
+        onClick = { Sfx.click(sfxCtx); onClick() },
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, k.accent),
@@ -676,7 +679,7 @@ fun HomeScreen(
                 }
 
                 if (state.connected) {
-                    TextButton(onClick = { vm.disconnect() }) {
+                    KTextButton(onClick = { vm.disconnect() }) {
                         Text(stringResource(R.string.action_disconnect), color = k.accent, fontSize = 13.sp)
                     }
                 }
@@ -686,7 +689,7 @@ fun HomeScreen(
 
         item {
             Staggered(1, stag) {
-                KCard(Modifier.clickable { onOpenMeds() }) {
+                KCard(Modifier.sfxClickable { onOpenMeds() }) {
                     Row(
                         Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -713,7 +716,7 @@ fun HomeScreen(
 
         item {
             Staggered(2, stag) {
-                KCard(Modifier.clickable { onOpenToday() }) {
+                KCard(Modifier.sfxClickable { onOpenToday() }) {
                     Row(
                         Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -727,6 +730,10 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        item {
+            Staggered(3, stag) { HomeExtras(state, vm) }
         }
 
         if (!state.connected) {
@@ -761,7 +768,7 @@ fun HomeScreen(
                         if (conflict != null) {
                             dgText = DoseGuard.describe(hapticCtx, conflict)
                         } else {
-                            vm.confirm(i); Haptics.tick(hapticCtx); Sfx.confirm(hapticCtx)
+                            vm.confirm(i); Celebrate.onConfirmed(hapticCtx)
                         }
                     }
                 )
@@ -772,12 +779,12 @@ fun HomeScreen(
          title = { Text(stringResource(R.string.dg_title), color = k.text, fontWeight = FontWeight.Bold) },
          text = { Text(txt, color = k.ink2) },
          confirmButton = {
-             TextButton(onClick = { dgText = null; vm.confirm(i); Haptics.tick(hapticCtx) }) {
+             KTextButton(onClick = { dgText = null; vm.confirm(i); Celebrate.onConfirmed(hapticCtx) }) {
                  Text(stringResource(R.string.dg_take_anyway), color = k.gold)
              }
          },
          dismissButton = {
-             TextButton(onClick = { dgText = null }) { Text(stringResource(R.string.dg_cancel), color = k.accent) }
+             KTextButton(onClick = { dgText = null }) { Text(stringResource(R.string.dg_cancel), color = k.accent) }
          },
          containerColor = k.surface
      )
@@ -856,7 +863,7 @@ fun ConnectCard(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    TextButton(onClick = { vm.loadDevices() }) {
+                    KTextButton(onClick = { vm.loadDevices() }) {
                         Text(stringResource(R.string.action_refresh_list), color = k.accent)
                     }
                 }
@@ -1008,7 +1015,7 @@ fun ScheduleScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                                     .size(48.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(if (selected) k.accent else k.surface2)
-                                    .clickable { vm.setCount(n) },
+                                    .sfxClickable { vm.setCount(n) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -1142,7 +1149,7 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                     color = k.text
                 )
 
-                TextButton(onClick = { vm.refreshHistory() }) {
+                KTextButton(onClick = { vm.refreshHistory() }) {
                     KIcon(R.drawable.ic_refresh, k.accent, 18.dp)
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.action_refresh), color = k.accent)
@@ -1215,7 +1222,7 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
                         Modifier
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (on) k.accent else k.surface2)
-                            .clickable { selectedDate = d }
+                            .sfxClickable { selectedDate = d }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(
@@ -1293,7 +1300,7 @@ fun HistoryScreen(state: UiState, vm: MainViewModel, bottomPad: Dp) {
         // ---- التفاصيل (اختيارية تحت الدالة) ----
         item {
  Staggered(4, stag) {
-            KCard(Modifier.clickable {
+            KCard(Modifier.sfxClickable {
                 scope.launch {
                     if (!expanded) {
                         expanded = true
@@ -1481,7 +1488,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                 ) {
                     Text(
                         stringResource(R.string.cg_back), color = k.gold, fontWeight = FontWeight.Bold, fontSize = 15.sp,
-                        modifier = Modifier.clickable { page = "" }
+                        modifier = Modifier.sfxClickable { page = "" }
                     )
                     Text(stringResource(titleRes), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = k.text)
                 }
@@ -1625,6 +1632,55 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                 }
                 item {
                     Staggered(2, stag) {
+                        var qOn by remember { mutableStateOf(QuietHours.on(context)) }
+                        var qTick by remember { mutableIntStateOf(0) }
+                        KCard {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(stringResource(R.string.quiet_title), color = k.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        Text(stringResource(R.string.quiet_hint), color = k.muted, fontSize = 12.sp)
+                                    }
+                                    androidx.compose.material3.Switch(
+                                        checked = qOn,
+                                        onCheckedChange = { Sfx.toggle(context); qOn = it; QuietHours.setOn(context, it) },
+                                        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
+                                    )
+                                }
+                                if (qOn) {
+                                    key(qTick) {
+                                        val sMin = QuietHours.startMin(context)
+                                        val eMin = QuietHours.endMin(context)
+                                        Row(
+                                            Modifier.fillMaxWidth().sfxClickable {
+                                                android.app.TimePickerDialog(context, { _, h, m ->
+                                                    QuietHours.setStart(context, h * 60 + m); qTick++
+                                                }, sMin / 60, sMin % 60, true).show()
+                                            },
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(stringResource(R.string.quiet_from), color = k.text, fontSize = 14.sp)
+                                            Text("%02d:%02d".format(sMin / 60, sMin % 60), color = k.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        }
+                                        Row(
+                                            Modifier.fillMaxWidth().sfxClickable {
+                                                android.app.TimePickerDialog(context, { _, h, m ->
+                                                    QuietHours.setEnd(context, h * 60 + m); qTick++
+                                                }, eMin / 60, eMin % 60, true).show()
+                                            },
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(stringResource(R.string.quiet_to), color = k.text, fontSize = 14.sp)
+                                            Text("%02d:%02d".format(eMin / 60, eMin % 60), color = k.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Staggered(2, stag) {
                         var on by remember { mutableStateOf(MealPlan.enabled(context)) }
                         var tick by remember { mutableIntStateOf(0) }
                         val slotCount = DoseAlarms.savedCount(context).let { if (it <= 0) 4 else it.coerceAtMost(4) }
@@ -1638,7 +1694,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                     }
                                     androidx.compose.material3.Switch(
                                         checked = on,
-                                        onCheckedChange = { on = it; MealPlan.setEnabled(context, it) },
+                                        onCheckedChange = { Sfx.toggle(context); on = it; MealPlan.setEnabled(context, it) },
                                         colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
                                     )
                                 }
@@ -1647,7 +1703,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                         for (meal in 0..2) {
                                             val mins = MealPlan.mealMinutes(context, meal)
                                             Row(
-                                                Modifier.fillMaxWidth().clickable {
+                                                Modifier.fillMaxWidth().sfxClickable {
                                                     android.app.TimePickerDialog(context, { _, h, m ->
                                                         MealPlan.setMeal(context, meal, h * 60 + m); tick++
                                                     }, mins / 60, mins % 60, true).show()
@@ -1700,7 +1756,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                     }
                                     androidx.compose.material3.Switch(
                                         checked = keep,
-                                        onCheckedChange = { keep = it; TravelMode.setKeepHome(context, it) },
+                                        onCheckedChange = { Sfx.toggle(context); keep = it; TravelMode.setKeepHome(context, it) },
                                         colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
                                     )
                                 }
@@ -1714,7 +1770,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
                                     Text(stringResource(R.string.tv_ask), color = k.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                                     androidx.compose.material3.Switch(
                                         checked = ask,
-                                        onCheckedChange = { ask = it; TravelMode.setAskOnChange(context, it) },
+                                        onCheckedChange = { Sfx.toggle(context); ask = it; TravelMode.setAskOnChange(context, it) },
                                         colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = k.gold, checkedThumbColor = k.onGold)
                                     )
                                 }
@@ -1797,7 +1853,7 @@ fun SettingsScreen(bottomPad: Dp, resumeTick: Int = 0) {
 private fun SettingsRow(icon: Int, title: String, subtitle: String, gold: Boolean, onClick: () -> Unit) {
     val k = LocalKhafagy.current
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().sfxClickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -1832,7 +1888,7 @@ private fun ChoiceRow(
                     Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (on) k.accent else k.surface2)
-                        .clickable { onSelect(v) }
+                        .sfxClickable { onSelect(v) }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
@@ -1869,7 +1925,7 @@ private fun PermissionRow(
             if (ok) {
                 KIcon(R.drawable.ic_check, k.accent, 20.dp)
             } else {
-                TextButton(onClick = onEnable) {
+                KTextButton(onClick = onEnable) {
                     Text(stringResource(R.string.action_enable), color = k.accent)
                 }
             }
@@ -1893,7 +1949,7 @@ private fun LangOption(
             .clip(shape)
             .background(k.surface)
             .border(2.dp, if (selected) k.accent else Color.Transparent, shape)
-            .clickable(onClick = onClick),
+            .sfxClickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1922,7 +1978,7 @@ private fun ThemeOption(
             .clip(shape)
             .background(k.surface)
             .border(2.dp, if (selected) k.accent else Color.Transparent, shape)
-            .clickable(onClick = onClick)
+            .sfxClickable(onClick = onClick)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)

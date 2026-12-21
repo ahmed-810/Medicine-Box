@@ -223,7 +223,7 @@ fun PinPad(title: String, error: String?, onComplete: (String) -> Unit) {
                     Box(
                         Modifier.size(64.dp).clip(CircleShape)
                             .background(if (key.isEmpty()) Color.Transparent else k.surface2)
-                            .clickable(enabled = key.isNotEmpty()) {
+                            .sfxClickable(enabled = key.isNotEmpty()) {
                                 if (key == "⌫") {
                                     pin = pin.dropLast(1)
                                 } else if (pin.length < 4) {
@@ -277,7 +277,7 @@ fun LockScreen() {
             }
             if (bioOk) Text(
                 stringResource(R.string.x_bio_use), color = k.gold, fontWeight = FontWeight.Bold, fontSize = 15.sp,
-                modifier = Modifier.clickable { AppLock.promptBio(ctx) }.padding(8.dp)
+                modifier = Modifier.sfxClickable { AppLock.promptBio(ctx) }.padding(8.dp)
             )
             Text(
                 stringResource(R.string.x_lock_forgot), color = k.muted, fontSize = 12.sp,
@@ -562,7 +562,7 @@ private fun SwitchRow(title: String, hint: String?, checked: Boolean, onChange: 
 @Composable
 private fun TextLink(text: String, color: Color? = null, onClick: () -> Unit) {
     val k = LocalKhafagy.current
-    Text(text, color = color ?: k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.clickable { onClick() })
+    Text(text, color = color ?: k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.sfxClickable { onClick() })
 }
 
 @Composable
@@ -618,6 +618,10 @@ fun ExtrasSettings(section: String) {
                 }
                 SwitchRow(stringResource(R.string.x_sfx), stringResource(R.string.x_sfx_hint), Sfx.enabled) {
                     Sfx.set(ctx, it); if (it) Sfx.confirm(ctx)
+                }
+                var celeb by remember { mutableStateOf(Celebrate.enabled(ctx)) }
+                SwitchRow(stringResource(R.string.celebrate_title), stringResource(R.string.celebrate_hint), celeb) {
+                    celeb = it; Celebrate.set(ctx, it); Sfx.toggle(ctx)
                 }
             }
         }
@@ -700,7 +704,7 @@ fun ExtrasSettings(section: String) {
             onDismissRequest = { showDisablePin = false },
             containerColor = k.surface,
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { showDisablePin = false }) { Text(stringResource(R.string.auth_cancel), color = k.text) } },
+            dismissButton = { KTextButton(onClick = { showDisablePin = false }) { Text(stringResource(R.string.auth_cancel), color = k.text) } },
             text = {
                 PinPad(stringResource(R.string.x_lock_enter_to_off), err) { pin ->
                     if (AppLock.check(ctx, pin)) { AppLock.clear(ctx); showDisablePin = false }
@@ -719,7 +723,7 @@ fun ExtrasSettings(section: String) {
             title = { Text(stringResource(R.string.x_bk_import), color = k.text, fontWeight = FontWeight.Bold) },
             text = { Text(stringResource(R.string.x_bk_confirm), color = k.text) },
             confirmButton = {
-                TextButton(onClick = {
+                KTextButton(onClick = {
                     val n = Backup.restore(ctx, uri)
                     confirmRestore = null
                     if (n == -2) {
@@ -731,7 +735,7 @@ fun ExtrasSettings(section: String) {
                     }
                 }) { Text(stringResource(R.string.x_bk_import), color = danger, fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text(stringResource(R.string.auth_cancel), color = k.text) } }
+            dismissButton = { KTextButton(onClick = { confirmRestore = null }) { Text(stringResource(R.string.auth_cancel), color = k.text) } }
         )
     }
 
@@ -755,7 +759,7 @@ fun ExtrasSettings(section: String) {
                     Text(stringResource(R.string.x_privacy_text), color = k.text, fontSize = 14.sp, lineHeight = 22.sp)
                 }
             },
-            confirmButton = { TextButton(onClick = { showPrivacy = false }) { Text(stringResource(R.string.x_close), color = k.gold, fontWeight = FontWeight.Bold) } }
+            confirmButton = { KTextButton(onClick = { showPrivacy = false }) { Text(stringResource(R.string.x_close), color = k.gold, fontWeight = FontWeight.Bold) } }
         )
     }
 }
@@ -789,7 +793,7 @@ private fun BackupPasswordDialog(confirmTwice: Boolean, onCancel: () -> Unit, on
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            KTextButton(onClick = {
                 when {
                     pw.length < 6 -> err = R.string.bk_pw_short
                     confirmTwice && pw != pw2 -> err = R.string.bk_pw_mismatch
@@ -797,7 +801,7 @@ private fun BackupPasswordDialog(confirmTwice: Boolean, onCancel: () -> Unit, on
                 }
             }) { Text(stringResource(R.string.sx_save), color = k.gold, fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.auth_cancel), color = k.text) } }
+        dismissButton = { KTextButton(onClick = onCancel) { Text(stringResource(R.string.auth_cancel), color = k.text) } }
     )
 }
 
@@ -811,7 +815,7 @@ private fun PinSetupDialog(onDone: (String) -> Unit, onCancel: () -> Unit) {
         onDismissRequest = onCancel,
         containerColor = k.surface,
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.auth_cancel), color = k.text) } },
+        dismissButton = { KTextButton(onClick = onCancel) { Text(stringResource(R.string.auth_cancel), color = k.text) } },
         text = {
             PinPad(
                 stringResource(if (first == null) R.string.x_lock_new else R.string.x_lock_repeat), err
@@ -852,7 +856,7 @@ private fun EmergencyDialog(onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            KTextButton(onClick = {
                 EmergencyStore.put(ctx, "name", name); EmergencyStore.put(ctx, "blood", blood)
                 EmergencyStore.put(ctx, "allergies", allergies); EmergencyStore.put(ctx, "conditions", conditions)
                 EmergencyStore.put(ctx, "cname", cname); EmergencyStore.put(ctx, "cphone", cphone)
@@ -860,6 +864,6 @@ private fun EmergencyDialog(onClose: () -> Unit) {
                 onClose()
             }) { Text(stringResource(R.string.x_save), color = k.gold, fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.auth_cancel), color = k.text) } }
+        dismissButton = { KTextButton(onClick = onClose) { Text(stringResource(R.string.auth_cancel), color = k.text) } }
     )
 }

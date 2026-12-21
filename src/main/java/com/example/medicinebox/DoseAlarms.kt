@@ -26,6 +26,8 @@ object DoseAlarms {
     const val ACTION_REPEAT = "com.example.medicinebox.DOSE_REPEAT"
     const val ACTION_TAKEN = "com.example.medicinebox.DOSE_TAKEN"
     const val ACTION_SNOOZE = "com.example.medicinebox.DOSE_SNOOZE"
+    const val ACTION_SNOOZE_LONG = "com.example.medicinebox.DOSE_SNOOZE_LONG"
+    const val MAX_SNOOZES = 3
     const val ACTION_INTERVAL = "com.example.medicinebox.DOSE_INTERVAL"
 
     const val EXTRA_INDEX = "index"
@@ -123,8 +125,22 @@ object DoseAlarms {
 
     // ---------- التأجيل والتكرار ----------
 
-    fun scheduleSnooze(ctx: Context, index: Int, time: String) {
-        val at = System.currentTimeMillis() + snoozeMinutes(ctx) * 60_000L
+    /** كام مرة اتأجّلت الجرعة دي النهارده؟ (بيتصفّر مع كل يوم جديد أو لما الجرعة تتاخد) */
+    private fun snoozeCount(ctx: Context, index: Int): Int {
+        val p = prefs(ctx)
+        return if (p.getLong("snz_day_$index", -1L) == MedStore.epochDay()) p.getInt("snz_cnt_$index", 0) else 0
+    }
+
+    fun canSnooze(ctx: Context, index: Int) = snoozeCount(ctx, index) < MAX_SNOOZES
+
+    fun resetSnooze(ctx: Context, index: Int) = prefs(ctx).edit().remove("snz_cnt_$index").remove("snz_day_$index").apply()
+
+    fun scheduleSnooze(ctx: Context, index: Int, time: String, minutes: Int = snoozeMinutes(ctx)) {
+        prefs(ctx).edit()
+            .putLong("snz_day_$index", MedStore.epochDay())
+            .putInt("snz_cnt_$index", snoozeCount(ctx, index) + 1)
+            .apply()
+        val at = System.currentTimeMillis() + minutes * 60_000L
         setAlarm(ctx, at, pending(ctx, ACTION_REPEAT, RC_REPEAT + index, index, time, 0))
     }
 
@@ -241,12 +257,18 @@ class DoseActionReceiver : BroadcastReceiver() {
                 if (BoxRepository.isConnectedNow()) BoxRepository.confirm(index)
                 else IntervalDoses.onTaken(context, index)
                 DoseAlarms.cancelRepeat(context, index)
+                DoseAlarms.resetSnooze(context, index)
                 Notifier.cancelDose(context, index + 1)
             }
 
             DoseAlarms.ACTION_SNOOZE -> {
                 Notifier.cancelDose(context, index + 1)
                 DoseAlarms.scheduleSnooze(context, index, time)
+            }
+
+            DoseAlarms.ACTION_SNOOZE_LONG -> {
+                Notifier.cancelDose(context, index + 1)
+                DoseAlarms.scheduleSnooze(context, index, time, 30)
             }
         }
     }

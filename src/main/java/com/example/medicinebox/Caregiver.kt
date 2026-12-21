@@ -309,7 +309,7 @@ fun CaregiverCard() {
             Text(
                 stringResource(R.string.cg_create_invite),
                 color = k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                modifier = Modifier.clickable(enabled = !busy) {
+                modifier = Modifier.sfxClickable(enabled = !busy) {
                     if (!CloudSync.enabled) { msg = R.string.cg_need_sync; return@clickable }
                     busy = true; msg = null
                     scope.launch {
@@ -331,7 +331,7 @@ fun CaregiverCard() {
                     Text(
                         stringResource(R.string.cg_share),
                         color = k.text, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.sfxClickable {
                             val i = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, ctx.getString(R.string.cg_share_text, CaregiverRepo.pretty(code)))
@@ -346,7 +346,7 @@ fun CaregiverCard() {
                     Text(cg.email.ifBlank { "—" }, color = k.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     Text(
                         stringResource(R.string.cg_revoke), color = danger, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                        modifier = Modifier.clickable { scope.launch { runCatching { CaregiverRepo.revoke(cg.uid) }; reload() } }
+                        modifier = Modifier.sfxClickable { scope.launch { runCatching { CaregiverRepo.revoke(cg.uid) }; reload() } }
                     )
                 }
             }
@@ -361,11 +361,11 @@ fun CaregiverCard() {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text(
                             stringResource(R.string.cg_follow), color = k.gold, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                            modifier = Modifier.clickable { CaregiverUi.viewing = p }
+                            modifier = Modifier.sfxClickable { CaregiverUi.viewing = p }
                         )
                         Text(
                             stringResource(R.string.cg_remove), color = danger, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                            modifier = Modifier.clickable { scope.launch { runCatching { CaregiverRepo.removePatient(ctx, p.uid) }; reload() } }
+                            modifier = Modifier.sfxClickable { scope.launch { runCatching { CaregiverRepo.removePatient(ctx, p.uid) }; reload() } }
                         )
                     }
                 }
@@ -373,7 +373,7 @@ fun CaregiverCard() {
             Text(
                 stringResource(R.string.cg_add_patient),
                 color = k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                modifier = Modifier.clickable { codeInput = ""; msg = null; showEnter = true }
+                modifier = Modifier.sfxClickable { codeInput = ""; msg = null; showEnter = true }
             )
 
             msg?.let { Text(stringResource(it), color = k.gold, fontSize = 13.sp) }
@@ -400,7 +400,7 @@ fun CaregiverCard() {
                 )
             },
             confirmButton = {
-                TextButton(enabled = !busy && codeInput.isNotBlank(), onClick = {
+                KTextButton(enabled = !busy && codeInput.isNotBlank(), onClick = {
                     busy = true
                     scope.launch {
                         val r = CaregiverRepo.accept(ctx, codeInput)
@@ -410,7 +410,7 @@ fun CaregiverCard() {
                 }) { Text(stringResource(R.string.cg_confirm), color = k.gold, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = { showEnter = false }) {
+                KTextButton(enabled = !busy, onClick = { showEnter = false }) {
                     Text(stringResource(R.string.auth_cancel), color = k.text)
                 }
             }
@@ -452,7 +452,7 @@ fun PatientViewScreen(p: CaregiverRepo.PatientInfo, onClose: () -> Unit) {
             ) {
                 Text(
                     stringResource(R.string.cg_back), color = k.gold, fontWeight = FontWeight.Bold, fontSize = 15.sp,
-                    modifier = Modifier.clickable { onClose() }
+                    modifier = Modifier.sfxClickable { onClose() }
                 )
                 Column {
                     Text(stringResource(R.string.cg_view_title, p.label.ifBlank { "—" }), color = k.text, fontWeight = FontWeight.Bold, fontSize = 18.sp)

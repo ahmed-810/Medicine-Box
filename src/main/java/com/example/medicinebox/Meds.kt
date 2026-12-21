@@ -91,7 +91,9 @@ data class Medicine(
     // لو الجدول "كل X ساعات": المدة بالساعات (الجرعة الجاية بتتحسب من وقت الأخذ)
     val intervalHours: Int = 8,
     // باركود المنتج (EAN) لو اتمسح، عشان نتعرّف على نفس الدواء بعدين
-    val gtin: String = ""
+    val gtin: String = "",
+    // دواء حرج: التنبيه بتاعه يرن حتى في ساعات الهدوء
+    val critical: Boolean = false
 )
 
 const val SCHED_DAILY = 0
@@ -161,7 +163,8 @@ object MedStore {
                         courseDays = o.optInt("courseDays", 0),
                         expiryYm = o.optInt("expiryYm", 0),
                         intervalHours = o.optInt("intervalHours", 8).coerceIn(1, 24),
-                        gtin = o.optString("gtin", "")
+                        gtin = o.optString("gtin", ""),
+                        critical = o.optBoolean("critical", false)
                     )
                 )
             }
@@ -180,7 +183,7 @@ object MedStore {
                     .put("lowDays", m.lowDays).put("foodMin", m.foodMin).put("photoRev", m.photoRev).put("ingredient", m.ingredient)
                     .put("schedType", m.schedType).put("daysMask", m.daysMask).put("everyN", m.everyN)
                     .put("startDay", m.startDay).put("courseDays", m.courseDays).put("expiryYm", m.expiryYm)
-                    .put("intervalHours", m.intervalHours).put("gtin", m.gtin)
+                    .put("intervalHours", m.intervalHours).put("gtin", m.gtin).put("critical", m.critical)
             )
         }
         return arr.toString()
@@ -222,6 +225,10 @@ object MedStore {
     fun forSlot(slot: Int): List<Medicine> = items.filter { it.slot == slot }
 
     /** أسماء أدوية الخانة المطلوبة النهارده (اللي مش في جدول النهارده مش بتظهر). */
+    /** في دواء حرج شغال النهارده في الخانة دي؟ (التنبيه بتاعه بيرن حتى في ساعات الهدوء) */
+    fun hasCriticalForSlot(slot: Int): Boolean =
+        forSlot(slot).any { it.critical && it.isActiveOn(epochDay()) }
+
     fun namesForSlot(slot: Int): String =
         forSlot(slot).filter { it.isActiveOn(epochDay()) }.joinToString(" • ") { it.name }
 
@@ -521,7 +528,7 @@ private fun MedPhoto(m: Medicine, size: Dp, onClick: (() -> Unit)? = null) {
             contentDescription = m.name,
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             modifier = Modifier.size(size).clip(RoundedCornerShape(14.dp))
-                .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+                .then(if (onClick != null) Modifier.sfxClickable { onClick() } else Modifier)
         )
     } else {
         IconBadge(R.drawable.ic_pill, k.accentSoft, k.accent)
@@ -622,6 +629,9 @@ fun MedsScreen(onClose: () -> Unit) {
 
     var editing by remember { mutableStateOf<Medicine?>(null) }
     var viewing by remember { mutableStateOf<Medicine?>(null) }
+    var quickScan by remember { mutableStateOf(false) }
+    var showRx by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     val stag = remember { StaggerState() }
 
     BackHandler { onClose() }
@@ -653,7 +663,7 @@ fun MedsScreen(onClose: () -> Unit) {
                     color = k.text,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = onClose) {
+                KTextButton(onClick = onClose) {
                     Text(stringResource(R.string.action_close), color = k.accent)
                 }
             }
@@ -668,25 +678,59 @@ fun MedsScreen(onClose: () -> Unit) {
                 if (MedStore.items.isEmpty()) {
                     item {
                         Staggered(0, stag) {
-                            EmptyState(R.drawable.ic_pill, stringResource(R.string.meds_empty), stringResource(R.string.x_empty_meds_hint))
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                EmptyState(R.drawable.ic_pill, stringResource(R.string.meds_empty), stringResource(R.string.x_empty_meds_hint))
+                                PrimaryButton(
+                                    text = stringResource(R.string.meds_add_first),
+                                    onClick = { quickScan = false; editing = Medicine(id = System.currentTimeMillis(), name = "") },
+                                    gold = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }
 
                 item { Staggered(1, stag) { WarningsCard(MedStore.items.toList()) } }
 
-                itemsIndexed(MedStore.items.toList(), key = { _, med -> med.id }) { i, m ->
+                // 8.16: بحث سريع (بيظهر لما الأدوية تبقى 4 أو أكتر)
+                if (MedStore.items.size >= 4) {
+                    item {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = query, onValueChange = { query = it }, singleLine = true,
+                            label = { Text(stringResource(R.string.meds_search)) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                val shownMeds = MedStore.items.filter {
+                    query.isBlank() || it.name.contains(query, ignoreCase = true) || it.ingredient.contains(query, ignoreCase = true)
+                }
+                itemsIndexed(shownMeds, key = { _, med -> med.id }) { i, m ->
                     Staggered(2 + i.coerceAtMost(6), stag) {
                         MedCard(m, onPhoto = { viewing = m }) { editing = m }
                     }
                 }
             }
 
-            Box(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton(
+                        text = stringResource(R.string.meds_add),
+                        onClick = { quickScan = false; editing = Medicine(id = System.currentTimeMillis(), name = "") },
+                        gold = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PrimaryButton(
+                        text = stringResource(R.string.meds_quick),
+                        onClick = { quickScan = true; editing = Medicine(id = System.currentTimeMillis(), name = "") },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 PrimaryButton(
-                    text = stringResource(R.string.meds_add),
-                    onClick = { editing = Medicine(id = System.currentTimeMillis(), name = "") },
-                    gold = true,
+                    text = stringResource(R.string.rx_btn),
+                    onClick = { showRx = true },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -701,9 +745,12 @@ fun MedsScreen(onClose: () -> Unit) {
             isNew = MedStore.items.none { it.id == m.id },
             onDismiss = { editing = null },
             onSave = { MedStore.upsert(ctx, it); Sfx.saved(ctx); editing = null },
-            onDelete = { MedStore.delete(ctx, m.id); Sfx.deleted(ctx); editing = null }
+            onDelete = { MedStore.delete(ctx, m.id); Sfx.deleted(ctx); editing = null },
+            autoScan = quickScan
         )
     }
+
+    if (showRx) RxDialog(onClose = { showRx = false })
 }
 
 @Composable
@@ -766,7 +813,7 @@ private fun MedCard(m: Medicine, onPhoto: () -> Unit, onClick: () -> Unit) {
     val k = LocalKhafagy.current
     val cardCtx = androidx.compose.ui.platform.LocalContext.current
 
-    KCard(Modifier.clickable { onClick() }) {
+    KCard(Modifier.sfxClickable { onClick() }) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MedPhoto(m, 56.dp, onClick = if (m.photoRev != 0L) onPhoto else null)
@@ -812,7 +859,7 @@ private fun MedCard(m: Medicine, onPhoto: () -> Unit, onClick: () -> Unit) {
                     color = k.accent,
                     modifier = Modifier
                         .padding(top = 2.dp)
-                        .clickable {
+                        .sfxClickable {
                             val txt = reorderCtx.getString(
                                 R.string.reorder_text,
                                 (m.name + if (m.dose.isNotBlank()) " " + m.dose else ""),
@@ -910,7 +957,7 @@ internal fun RoundIconButton(
             .size(44.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
             .background(bg)
-            .clickable(enabled = enabled, onClick = onClick)
+            .sfxClickable(enabled = enabled, onClick = onClick)
             .androidx_semantics(desc),
         contentAlignment = Alignment.Center
     ) { KIcon(res, fg, 22.dp) }
@@ -934,7 +981,7 @@ private fun ActionTile(res: Int, label: String, busy: Boolean = false, onClick: 
                 .clip(RoundedCornerShape(18.dp))
                 .background(k.surface2)
                 .border(1.dp, k.line, RoundedCornerShape(18.dp))
-                .clickable(enabled = !busy, onClick = onClick)
+                .sfxClickable(enabled = !busy, onClick = onClick)
                 .androidx_semantics(label),
             contentAlignment = Alignment.Center
         ) {
@@ -985,7 +1032,7 @@ private fun IconChip(res: Int?, text: String, on: Boolean, onClick: () -> Unit) 
         Modifier
             .clip(RoundedCornerShape(14.dp))
             .background(if (on) k.gold else k.surface2)
-            .clickable(onClick = onClick)
+            .sfxClickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1049,7 +1096,8 @@ private fun MedEditScreen(
     isNew: Boolean,
     onDismiss: () -> Unit,
     onSave: (Medicine) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    autoScan: Boolean = false
 ) {
     val k = LocalKhafagy.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -1072,6 +1120,7 @@ private fun MedEditScreen(
     var courseDays by remember { mutableStateOf(initial.courseDays) }
     var intervalH by remember { mutableStateOf(initial.intervalHours) }
     var gtin by remember { mutableStateOf(initial.gtin) }
+    var critical by remember { mutableStateOf(initial.critical) }
     var viewerBmp by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val nowCal = remember { java.util.Calendar.getInstance() }
     val thisYear = nowCal.get(java.util.Calendar.YEAR)
@@ -1301,11 +1350,15 @@ private fun MedEditScreen(
                     ingredient = ingredient,
                     intervalHours = intervalH,
                     gtin = gtin,
+                    critical = critical,
                     photoRev = rev
                 )
             )
         }
     }
+
+    // 8.1: الإضافة السريعة: لو جينا من "مسح باركود" بنفتح الماسح على طول
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (autoScan) scanCode() }
 
     Box(
         Modifier
@@ -1361,7 +1414,7 @@ private fun MedEditScreen(
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(k.surface2)
                                 .border(1.dp, k.line, RoundedCornerShape(24.dp))
-                                .clickable(enabled = shown != null || (!removePhoto && initial.photoRev != 0L)) {
+                                .sfxClickable(enabled = shown != null || (!removePhoto && initial.photoRev != 0L)) {
                                     if (shown != null) viewerBmp = shown
                                     else scope.launch {
                                         viewerBmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1406,7 +1459,7 @@ private fun MedEditScreen(
 
                             if (newPhoto != null || (!removePhoto && initial.photoRev != 0L)) {
                                 Row(
-                                    Modifier.clickable { newPhoto = null; removePhoto = true },
+                                    Modifier.sfxClickable { newPhoto = null; removePhoto = true },
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -1421,7 +1474,7 @@ private fun MedEditScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .sfxClickable {
                                     ctx.startActivity(
                                         android.content.Intent(
                                             android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -1445,7 +1498,7 @@ private fun MedEditScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clickable { scanCode() }
+                                .sfxClickable { scanCode() }
                                 .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1473,7 +1526,7 @@ private fun MedEditScreen(
                                 .size(36.dp)
                                 .clip(androidx.compose.foundation.shape.CircleShape)
                                 .background(if (canOpen) k.accentSoft else k.surface2)
-                                .clickable(enabled = canOpen) { showInfo = true }
+                                .sfxClickable(enabled = canOpen) { showInfo = true }
                                 .androidx_semantics(stringResource(R.string.med_details)),
                             contentAlignment = Alignment.Center
                         ) { KIcon(R.drawable.ic_more_vert, if (canOpen) k.accent else k.muted, 20.dp) }
@@ -1497,7 +1550,7 @@ private fun MedEditScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(k.surface2)
-                                    .clickable {
+                                    .sfxClickable {
                                         name = h.nameEn
                                         pickedName = h.nameEn
                                         ingredient = h.sci
@@ -1620,6 +1673,15 @@ private fun MedEditScreen(
                     }
                 }
 
+                // ---------- دواء حرج (8.8) ----------
+                SectionCard(R.drawable.ic_bell, stringResource(R.string.f_critical)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconChip(null, stringResource(R.string.critical_no), !critical) { critical = false }
+                        IconChip(null, stringResource(R.string.critical_yes), critical) { critical = true }
+                    }
+                    Text(stringResource(R.string.critical_hint), fontSize = 12.sp, color = k.muted)
+                }
+
                 // ---------- تاريخ الصلاحية ----------
                 SectionCard(R.drawable.ic_calendar_x, stringResource(R.string.f_expiry)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1659,7 +1721,7 @@ private fun MedEditScreen(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .clickable { onDelete() }
+                            .sfxClickable { onDelete() }
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
@@ -1693,7 +1755,7 @@ private fun MedEditScreen(
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    KTextButton(onClick = {
                         runCatching {
                             ctx.startActivity(
                                 android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l.url))
@@ -1704,7 +1766,7 @@ private fun MedEditScreen(
                     }) { Text(stringResource(R.string.dlg_open), color = k.gold) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { linkToOpen = null }) {
+                    KTextButton(onClick = { linkToOpen = null }) {
                         Text(stringResource(R.string.action_cancel), color = k.muted)
                     }
                 }

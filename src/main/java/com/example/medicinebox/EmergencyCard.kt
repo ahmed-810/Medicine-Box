@@ -72,7 +72,7 @@ private fun EmergencyCardScreen(onClose: () -> Unit) {
     val cphone = EmergencyStore.get(ctx, "cphone")
 
     Box(
-        Modifier.fillMaxSize().background(Color(0x99000000)).clickable { onClose() },
+        Modifier.fillMaxSize().background(Color(0x99000000)).sfxClickable { onClose() },
         contentAlignment = Alignment.Center
     ) {
         KCard(Modifier.padding(24.dp).clickable(enabled = false) {}) {
@@ -88,7 +88,7 @@ private fun EmergencyCardScreen(onClose: () -> Unit) {
                 if (cphone.isNotBlank()) {
                     Text(
                         stringResource(R.string.x_em_call), color = k.gold, fontWeight = FontWeight.Bold, fontSize = 16.sp,
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.sfxClickable {
                             ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + cphone.filter { it.isDigit() || it == '+' }))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }
@@ -96,7 +96,7 @@ private fun EmergencyCardScreen(onClose: () -> Unit) {
                 }
                 Text(
                     stringResource(R.string.x_em_open_app), color = k.muted, fontSize = 13.sp,
-                    modifier = Modifier.clickable {
+                    modifier = Modifier.sfxClickable {
                         ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
                         onClose()
                     }
