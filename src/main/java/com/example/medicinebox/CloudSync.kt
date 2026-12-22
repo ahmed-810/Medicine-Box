@@ -80,6 +80,7 @@ object CloudSync {
         val c = ctx.applicationContext
         val u = uid(c) ?: return
         p(c).edit().putString("consent_$u", if (yes) "yes" else "no").apply()
+        ConsentLog.record(c, ConsentLog.SYNC, yes)
         consentNeeded = false
         enabled = yes
         if (yes) scope.launch { sync(c, u) } else status = Status.OFF

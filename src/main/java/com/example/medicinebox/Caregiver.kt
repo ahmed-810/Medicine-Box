@@ -300,6 +300,18 @@ fun CaregiverCard() {
 
     LaunchedEffect(AuthRepo.signedIn) { if (AuthRepo.signedIn) reload() }
 
+    val ctxCg = androidx.compose.ui.platform.LocalContext.current
+    var askCgConsent by remember { mutableStateOf(false) }
+    fun makeInvite() {
+        busy = true; msg = null
+        scope.launch {
+            try { invite = CaregiverRepo.createInvite(); reload() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { msg = R.string.cg_err_denied }
+            busy = false
+        }
+    }
+
     KCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.cg_title), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = k.text)
@@ -311,15 +323,11 @@ fun CaregiverCard() {
                 color = k.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                 modifier = Modifier.sfxClickable(enabled = !busy) {
                     if (!CloudSync.enabled) { msg = R.string.cg_need_sync; return@sfxClickable }
-                    busy = true; msg = null
-                    scope.launch {
-                        try { invite = CaregiverRepo.createInvite(); reload() }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) { msg = R.string.cg_err_denied }
-                        busy = false
-                    }
+                    if (!ConsentLog.granted(ctxCg, ConsentLog.CAREGIVER)) { askCgConsent = true; return@sfxClickable }
+                    makeInvite()
                 }
             )
+            if (askCgConsent) CaregiverConsent { yes -> askCgConsent = false; if (yes) makeInvite() }
             invite?.let { code ->
                 Column(
                     Modifier.fillMaxWidth().background(k.surface2, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(14.dp),

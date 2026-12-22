@@ -592,6 +592,7 @@ fun ExtrasSettings(section: String) {
     var showEmergency by remember { mutableStateOf(false) }
     var emShown by remember { mutableStateOf(EmergencyStore.shown(ctx)) }
     var showPrivacy by remember { mutableStateOf(false) }
+    var showConsents by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<Int?>(null) }
     var confirmRestore by remember { mutableStateOf<Uri?>(null) }
     var showBkPw by remember { mutableStateOf(false) }
@@ -689,6 +690,7 @@ fun ExtrasSettings(section: String) {
                 var crash by remember { mutableStateOf(CrashReports.enabled(ctx)) }
                 SwitchRow(stringResource(R.string.cr_title), stringResource(R.string.cr_hint), crash) { crash = it; CrashReports.setEnabled(ctx, it) }
                 TextLink(stringResource(R.string.x_privacy)) { showPrivacy = true }
+                TextLink(stringResource(R.string.cs_log_link)) { showConsents = true }
             }
         }
     }
@@ -748,6 +750,8 @@ fun ExtrasSettings(section: String) {
             if (n != -3) pwFor = null
         }
     }
+
+    if (showConsents) ConsentCenterDialog { showConsents = false }
 
     if (showPrivacy) {
         AlertDialog(

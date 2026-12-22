@@ -170,7 +170,7 @@ fun TodayScreen(state: UiState, vm: MainViewModel, onClose: () -> Unit) {
     }
 
     sxFor?.let { i ->
-        SymptomDialog(MedStore.namesForSlot(i)) { sxFor = null }
+        SymptomGate(MedStore.namesForSlot(i)) { sxFor = null }
     }
 
     dgText?.let { txt ->
