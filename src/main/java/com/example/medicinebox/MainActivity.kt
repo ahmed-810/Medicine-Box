@@ -259,14 +259,15 @@ fun missingPermissions(context: Context): List<String> {
 fun formatTime(hour: Int, minute: Int): String =
     String.format(java.util.Locale.US, "%02d:%02d", hour, minute)
 
-private const val PageCount = 4
+private const val PageCount = 5
 
 @Composable
 private fun pageTitles(): List<String> = listOf(
     stringResource(R.string.tab_home),
     stringResource(R.string.tab_schedule),
     stringResource(R.string.tab_history),
-    stringResource(R.string.tab_settings)
+    stringResource(R.string.tab_settings),
+    stringResource(R.string.tab_profile)
 )
 
 @Composable
@@ -382,7 +383,8 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
         NavItem(titles[0], R.drawable.ic_home, badge = pendingCount),
         NavItem(titles[1], R.drawable.ic_clock),
         NavItem(titles[2], R.drawable.ic_history),
-        NavItem(titles[3], R.drawable.ic_settings)
+        NavItem(titles[3], R.drawable.ic_settings),
+        NavItem(titles[4], R.drawable.ic_user)
     )
 
     Box(Modifier.fillMaxSize().background(k.bg)) {
@@ -412,7 +414,8 @@ fun App(startReady: Boolean = true, resumeTick: Int = 0, vm: MainViewModel = vie
                         0 -> HomeScreen(state, hasPermission, blocked, { requestPermission() }, vm, bottomPad, { showMeds = true }, { showToday = true })
                         1 -> ScheduleScreen(state, vm, bottomPad)
                         2 -> HistoryScreen(state, vm, bottomPad)
-                        else -> SettingsScreen(bottomPad, resumeTick)
+                        3 -> SettingsScreen(bottomPad, resumeTick)
+                        else -> ProfileScreen(state, vm, bottomPad) { scope.launch { pagerState.animateScrollToPage(3) } }
                     }
                 }
             }
