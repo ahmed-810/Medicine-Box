@@ -25,28 +25,19 @@ object LeafletTranslate {
 
     private val cache = HashMap<String, String>()
 
-    /** بيقسّم النص لقطع قصيرة عند نهاية الجمل عشان الترجمة تبقى أدق. */
-    private fun chunks(text: String, max: Int = 450): List<String> {
-        val out = ArrayList<String>()
-        val cur = StringBuilder()
-        for (part in text.split(Regex("(?<=[.;:!?\\n])\\s+"))) {
-            if (cur.isNotEmpty() && cur.length + part.length + 1 > max) {
-                out.add(cur.toString()); cur.setLength(0)
-            }
-            if (cur.isNotEmpty()) cur.append(' ')
-            cur.append(part)
-        }
-        if (cur.isNotEmpty()) out.add(cur.toString())
-        return out
+    private suspend fun one(sentence: String): String {
+        synchronized(cache) { cache[sentence] }?.let { return it }
+        val result = translator.translate(LeafletFormat.forTranslation(sentence)).await().trim()
+        synchronized(cache) { cache[sentence] = result }
+        return result
     }
 
-    suspend fun translate(ctx: Context, text: String): Result<String> = runCatching {
-        synchronized(cache) { cache[text] }?.let { return@runCatching it }
+    /** بيترجم جملة جملة ويحافظ على ترتيب العناوين والنقط */
+    suspend fun translate(ctx: Context, blocks: List<LeafletBlock>): Result<List<LeafletBlock>> = runCatching {
         translator.downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
-        val parts = ArrayList<String>()
-        for (c in chunks(text)) parts.add(translator.translate(c).await())
-        val result = parts.joinToString("\n")
-        synchronized(cache) { cache[text] = result }
-        result
+        blocks.map { b ->
+            val known = if (b.kind == LeafletKind.HEADING) LeafletFormat.headingAr(b.sentences.first()) else null
+            LeafletBlock(b.kind, if (known != null) listOf(known) else b.sentences.map { one(it) })
+        }
     }
 }

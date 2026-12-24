@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,11 +34,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -296,8 +299,9 @@ fun DrugDetailsScreen(name: String, ingredient: String, onClose: () -> Unit) {
 
                         InfoLine(R.string.info_ingredient, ingredients.joinToString(" + "))
                         InfoLine(R.string.info_maker, hit?.maker.orEmpty())
-                        InfoLine(R.string.info_class, hit?.cls.orEmpty())
-                        InfoLine(R.string.info_route, hit?.route.orEmpty())
+                        val arabic = LangStore.current(ctx) == AppLang.AR
+                        InfoLine(R.string.info_class, DrugLabels.drugClass(hit?.cls.orEmpty(), arabic))
+                        InfoLine(R.string.info_route, DrugLabels.route(hit?.route.orEmpty(), arabic))
                     }
                 } }
 
@@ -424,10 +428,12 @@ private fun LeafletSection(title: String, text: String, startOpen: Boolean, stat
     val ctx = LocalContext.current
     var open by rememberSaveable(stateKey) { mutableStateOf(startOpen) }
 
+    val blocks = remember(text) { LeafletFormat.blocks(text) }
+
     // null = لسه بيترجم، Result = خلص (نجح أو فشل)
-    val tr by produceState<Result<String>?>(null, text, translate, open) {
+    val tr by produceState<Result<List<LeafletBlock>>?>(null, blocks, translate, open) {
         value = null
-        if (translate && open) value = LeafletTranslate.translate(ctx, text)
+        if (translate && open) value = LeafletTranslate.translate(ctx, blocks)
     }
 
     KCard {
@@ -442,19 +448,45 @@ private fun LeafletSection(title: String, text: String, startOpen: Boolean, stat
                 }
             }
             if (open) {
-                val done = tr?.getOrNull()
+                val done = if (translate) tr?.getOrNull() else null
                 if (translate && tr == null) {
                     Text(stringResource(R.string.tr_working), fontSize = 13.sp, color = k.muted)
                 } else if (translate && tr?.isFailure == true) {
                     Text(stringResource(R.string.tr_failed), fontSize = 13.sp, color = k.gold)
                 }
-                Text(
-                    done ?: text,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
-                    color = k.ink2,
-                    style = TextStyle(textDirection = TextDirection.Content)
-                )
+                LeafletBody(done ?: blocks, arabic = done != null)
+                if (text.endsWith("…")) {
+                    Text(stringResource(R.string.leaflet_cut), fontSize = 12.sp, color = k.gold)
+                }
+            }
+        }
+    }
+}
+
+/** الترجمة من اليمين، والنص الأصلي من الشمال، مهما كانت لغة التطبيق */
+@Composable
+private fun LeafletBody(blocks: List<LeafletBlock>, arabic: Boolean) {
+    val k = LocalKhafagy.current
+    val direction = if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val style = TextStyle(textDirection = if (arabic) TextDirection.Rtl else TextDirection.Ltr)
+
+    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            blocks.forEach { b ->
+                val body = b.sentences.joinToString(" ")
+                when (b.kind) {
+                    LeafletKind.HEADING -> Text(
+                        body, Modifier.fillMaxWidth().padding(top = 6.dp),
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold, color = k.gold, style = style
+                    )
+                    LeafletKind.BULLET -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("•", fontSize = 14.sp, lineHeight = 22.sp, color = k.gold, fontWeight = FontWeight.Bold)
+                        Text(body, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 22.sp, color = k.ink2, style = style)
+                    }
+                    LeafletKind.PARA -> Text(
+                        body, Modifier.fillMaxWidth(), fontSize = 13.sp, lineHeight = 22.sp, color = k.ink2, style = style
+                    )
+                }
             }
         }
     }
