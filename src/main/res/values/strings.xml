@@ -626,4 +626,5 @@
     <string name="pf_bio">نبذة</string>
     <string name="pf_remove_photo">مسح الصورة</string>
     <string name="pf_save">حفظ</string>
+    <string name="leaflet_cut">النشرة طويلة ومعروض جزء منها بس. كمّل قراءتها في ورقة العلبة أو اسأل الصيدلي.</string>
 </resources>
